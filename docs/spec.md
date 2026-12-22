@@ -1,13 +1,13 @@
-# `odoo-inspect` v0.1 — Spec
+# `odoo-inspect` v0.2 — Spec
 
 Fast, **100% static**, read-only Rust CLI that answers deterministic structural questions about Odoo 16–20 codebases in a single invocation — zero PostgreSQL, zero daemon, zero MCP server overhead.
 
 ## Design Principles
 
 - **CLI-first for coding agents**: zero upfront context-window schema cost; works natively in OpenCode, Antigravity, Claude Code, Codex, CI, and terminals.
-- **Library/CLI separation**: `src/lib.rs` holds pure deterministic analysis functions; `src/cli.rs` is a thin presentation wrapper so another interface can be added later only if real usage justifies it.
+- **Library/CLI separation**: `src/lib.rs` holds pure deterministic analysis functions; `src/cli.rs` is a thin presentation wrapper.
 - **Static & read-only**: reads only files on disk (never opens DB connections or modifies source files).
-- **Checkout-first & cross-version (Odoo 16–20)**: handles both legacy layouts (`odoo/models.py`, `_sql_constraints`, `ir.model.access.csv`, `<tree>`) and Odoo 20 layouts (`odoo/orm/`, `models.Constraint`, `ir.access.csv`, `<list>`).
+- **Checkout-first & cross-version (Odoo 16–20)**: handles both legacy layouts (`odoo/models.py`, `_sql_constraints`, `ir.model.access.csv`, `<tree>`) and Odoo 20 layouts (`odoo/orm/`, `models.Constraint`, unified `ir.access.csv` with `model_id`/`operation`/`domain`, `<list>`).
 - **Compact JSON default**: structured JSON output by default (bounded for agent contexts) plus `--format text` for human reading.
 
 ## `addons_path` Resolution Cascade
@@ -17,20 +17,32 @@ Fast, **100% static**, read-only Rust CLI that answers deterministic structural 
 3. Doodba layout: `<doodba_root>/odoo/auto/addons` and/or `<doodba_root>/odoo/custom/src/addons.yaml` (commented entries ignored) plus core `<doodba_root>/odoo/custom/src/odoo/{addons,odoo/addons}`.
 4. Generic fallback: `--root` and its immediate subdirectories containing `__manifest__.py` (emitting a warning if no core `odoo/release.py` is located).
 
-## Subcommands (v0.1)
+## Subcommands (v0.2.0 — 9 Commands)
 
 | Subcommand | Output |
 |---|---|
 | `env` | Detected `release.py` series, local addon manifest versions, git branch, edition (`community` / `enterprise`), resolved `addons_path`, remappings, and **discrepancies**. |
 | `deps <module>` | Transitive `depends` in topological load order, active reverse dependents, satisfied `auto_install` bridges, missing deps, and host paths. |
 | `model <model>` | Inheritance chain (`_name` / `_inherit` / `_inherits`) ordered by module load order, fields, methods, decorators, constraints, and ACL rows (`ir.model.access.csv` / `ir.access.csv`). |
+| `field <model.field>` | Field base definition & overrides in load order, reactive methods (`compute`/`inverse`/`search` + `@api.depends`/`constrains`/`onchange`), and view/QWeb usages. |
+| `method <model.method>` | Topological method override chain with signature, decorators, `file:line`, and `super()` chain-break detection. |
+| `views <model>` | Base views grouped by type (`form`, `list`/`tree`, `kanban`, `search`, etc.) with full recursive extension trees, `priority`, and `<xpath>`. |
+| `security <model>` | Unified view of ACLs (`ir.model.access.csv` + Odoo 20 `ir.access.csv` `operation`/`domain`), `ir.rule` record rules (global vs group), and field `groups=`. |
 | `xml <mod.xmlid>` | Ancestor chain + descendant tree (ordered by module load order & `priority`) across `<record model="ir.ui.view">`, QWeb `<template inherit_id>`, and `<t t-call>`, with `<xpath>` and `file:line`. |
-| `verify-refs <module>` | Validates `ref`, `inherit_id`, `t-call`, `model`, and ACL CSV refs; separates `missing_ref`, `undeclared_dependency` (exists in `addons_path` but missing from `depends`), and `dynamic_ref` (informational). Exits `1` on errors. |
+| `verify-refs <module>` | **2-phase** validation (fast path over `depends` closure; lazy fallback over all active modules only when unresolved items exist) separating `missing_ref`, `undeclared_dependency`, and `dynamic_ref`. Exits `1` on errors. |
 
 ## Slices
 
+### v0.1
 - [x] Slice 1 — Repo, spec, `addons_path` resolver & `env`
 - [x] Slice 2 — `tree-sitter-python` `__manifest__.py` parser & `deps`
 - [x] Slice 3 — Parallel Python AST (`rayon`) & `model`
 - [x] Slice 4 — XML/QWeb (`roxmltree`) & `xml` + `verify-refs`
 - [x] Slice 5 — Release binary polish, docs & optional ODF v2 integration
+
+### v0.2
+- [x] Slice 6 — `field <model.field>` (overrides, reactive decorators & view usages)
+- [x] Slice 7 — `method <model.method>` (topological override chain & `super()` analysis)
+- [x] Slice 8 — `views <model>` (views grouped by type + full inheritance trees)
+- [x] Slice 9 — `security <model>` (ACLs + Odoo 20 `ir.access.csv` + `ir.rule` + field `groups=`)
+- [x] Slice 10 — 2-phase `verify-refs` optimization, release `0.2.0` & ODF v2 sync

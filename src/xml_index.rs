@@ -91,6 +91,8 @@ pub struct RefFinding {
 pub struct VerifyRefsReport {
     pub module: String,
     pub ok: bool,
+    pub phase2_scanned: bool,
+    pub modules_scanned: usize,
     pub refs_checked: usize,
     pub models_checked: usize,
     pub missing_refs: Vec<RefFinding>,
@@ -675,40 +677,21 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
     );
 
     let deps_closure = graph.transitive_depends_set(module_name);
-    let all_module_names = &graph.load_order;
+    let phase1_modules: Vec<String> = deps_closure.iter().cloned().collect();
 
-    let all_scans: Vec<(String, ModuleXmlScan)> = all_module_names
-        .par_iter()
-        .filter_map(|name| {
-            let m = graph.modules.get(name)?;
-            Some((
-                name.clone(),
-                scan_module_xml(&m.name, &m.path, &m.manifest.data, &m.manifest.demo),
-            ))
-        })
+    // Phase 1 (fast path): index only transitive dependency closure (including self and base).
+    let mut xmlid_owners = index_xmlids_for_modules(graph, &phase1_modules);
+    let mut known_models = collect_all_model_names(graph, &phase1_modules);
+    let mut models_by_xml_suffix: BTreeSet<String> = known_models
+        .iter()
+        .map(|m| format!("model_{}", m.replace('.', "_")))
         .collect();
-
-    let mut xmlid_owners: BTreeMap<String, String> = BTreeMap::new();
-    for (mod_name, scan) in all_scans {
-        for def in scan.defs {
-            xmlid_owners.entry(def.xmlid).or_insert_with(|| mod_name.clone());
-        }
-        for xid in scan.extra_xmlids {
-            xmlid_owners.entry(xid).or_insert_with(|| mod_name.clone());
-        }
-    }
-
-    let all_models = collect_all_model_names(graph, all_module_names);
-    let mut models_by_xml_suffix: BTreeSet<String> = BTreeSet::new();
-    for m in &all_models {
-        models_by_xml_suffix.insert(format!("model_{}", m.replace('.', "_")));
-    }
 
     let mut refs_checked = 0usize;
     let mut models_checked = 0usize;
-    let mut missing_refs = Vec::new();
-    let mut undeclared_dependencies = Vec::new();
     let mut dynamic_refs = Vec::new();
+    let mut unresolved_xmlids: Vec<ExtractedRef> = Vec::new();
+    let mut unresolved_models: Vec<ExtractedRef> = Vec::new();
 
     for r in target_scan.refs {
         match r.kind {
@@ -723,63 +706,117 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
             }
             "model" => {
                 models_checked += 1;
-                if !all_models.contains(&r.raw) {
-                    missing_refs.push(RefFinding {
-                        ref_value: r.raw,
-                        kind: "missing_model".to_string(),
-                        file: r.file,
-                        line: r.line,
-                        detail: "model not found in active addons_path".to_string(),
-                    });
+                if !known_models.contains(&r.raw) {
+                    unresolved_models.push(r);
                 }
             }
             "xmlid" => {
                 refs_checked += 1;
                 let qualified = qualify_id(module_name, &r.raw);
-                let (owner_mod, short_id) = qualified
+                let (_, short_id) = qualified
                     .split_once('.')
                     .unwrap_or((module_name, qualified.as_str()));
-
-                // Auto-generated ir.model XML IDs (model_foo_bar)
-                if short_id.starts_with("model_") && models_by_xml_suffix.contains(short_id) {
-                    if owner_mod != module_name && !deps_closure.contains(owner_mod) && owner_mod != "base" {
-                        undeclared_dependencies.push(RefFinding {
-                            ref_value: r.raw,
-                            kind: "undeclared_dependency".to_string(),
-                            file: r.file,
-                            line: r.line,
-                            detail: format!("target module '{owner_mod}' is not in depends closure of '{module_name}'"),
-                        });
-                    }
+                if (short_id.starts_with("model_") && models_by_xml_suffix.contains(short_id))
+                    || xmlid_owners.contains_key(&qualified)
+                {
                     continue;
                 }
-
-                if let Some(found_owner) = xmlid_owners.get(&qualified) {
-                    if found_owner != module_name
-                        && !deps_closure.contains(found_owner)
-                        && found_owner != "base"
-                    {
-                        undeclared_dependencies.push(RefFinding {
-                            ref_value: r.raw,
-                            kind: "undeclared_dependency".to_string(),
-                            file: r.file,
-                            line: r.line,
-                            detail: format!(
-                                "XML ID exists in '{found_owner}', which is not in depends closure of '{module_name}'"
-                            ),
-                        });
-                    }
-                } else {
-                    missing_refs.push(RefFinding {
-                        ref_value: r.raw,
-                        kind: "missing_ref".to_string(),
-                        file: r.file,
-                        line: r.line,
-                        detail: format!("XML ID '{qualified}' not found in active addons_path"),
-                    });
-                }
+                unresolved_xmlids.push(r);
             }
             _ => {}
+        }
+    }
+
+    let mut missing_refs = Vec::new();
+    let mut undeclared_dependencies = Vec::new();
+    let mut phase2_scanned = false;
+    let mut modules_scanned = phase1_modules.len();
+
+    // Phase 2 (lazy fallback): only scan the rest of active addons_path if anything stayed unresolved.
+    if !unresolved_xmlids.is_empty() || !unresolved_models.is_empty() {
+        let rest_modules: Vec<String> = graph
+            .load_order
+            .iter()
+            .filter(|n| !deps_closure.contains(*n))
+            .cloned()
+            .collect();
+        if !rest_modules.is_empty() {
+            phase2_scanned = true;
+            modules_scanned += rest_modules.len();
+            if !unresolved_xmlids.is_empty() {
+                for (k, v) in index_xmlids_for_modules(graph, &rest_modules) {
+                    xmlid_owners.entry(k).or_insert(v);
+                }
+            }
+            if !unresolved_models.is_empty() || unresolved_xmlids.iter().any(|r| r.raw.contains("model_")) {
+                let extra_models = collect_all_model_names(graph, &rest_modules);
+                for m in extra_models {
+                    models_by_xml_suffix.insert(format!("model_{}", m.replace('.', "_")));
+                    known_models.insert(m);
+                }
+            }
+        }
+
+        for r in unresolved_models {
+            if !known_models.contains(&r.raw) {
+                missing_refs.push(RefFinding {
+                    ref_value: r.raw,
+                    kind: "missing_model".to_string(),
+                    file: r.file,
+                    line: r.line,
+                    detail: "model not found in active addons_path".to_string(),
+                });
+            }
+        }
+
+        for r in unresolved_xmlids {
+            let qualified = qualify_id(module_name, &r.raw);
+            let (owner_mod, short_id) = qualified
+                .split_once('.')
+                .unwrap_or((module_name, qualified.as_str()));
+
+            if short_id.starts_with("model_") && models_by_xml_suffix.contains(short_id) {
+                if owner_mod != module_name
+                    && !deps_closure.contains(owner_mod)
+                    && owner_mod != "base"
+                {
+                    undeclared_dependencies.push(RefFinding {
+                        ref_value: r.raw,
+                        kind: "undeclared_dependency".to_string(),
+                        file: r.file,
+                        line: r.line,
+                        detail: format!(
+                            "target module '{owner_mod}' is not in depends closure of '{module_name}'"
+                        ),
+                    });
+                }
+                continue;
+            }
+
+            if let Some(found_owner) = xmlid_owners.get(&qualified) {
+                if found_owner != module_name
+                    && !deps_closure.contains(found_owner)
+                    && found_owner != "base"
+                {
+                    undeclared_dependencies.push(RefFinding {
+                        ref_value: r.raw,
+                        kind: "undeclared_dependency".to_string(),
+                        file: r.file,
+                        line: r.line,
+                        detail: format!(
+                            "XML ID exists in '{found_owner}', which is not in depends closure of '{module_name}'"
+                        ),
+                    });
+                }
+            } else {
+                missing_refs.push(RefFinding {
+                    ref_value: r.raw,
+                    kind: "missing_ref".to_string(),
+                    file: r.file,
+                    line: r.line,
+                    detail: format!("XML ID '{qualified}' not found in active addons_path"),
+                });
+            }
         }
     }
 
@@ -787,6 +824,8 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
     Ok(VerifyRefsReport {
         module: module_name.to_string(),
         ok,
+        phase2_scanned,
+        modules_scanned,
         refs_checked,
         models_checked,
         missing_refs,
@@ -794,6 +833,37 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
         dynamic_refs,
         xml_parse_errors: target_scan.parse_errors,
     })
+}
+
+fn index_xmlids_for_modules(
+    graph: &ModuleGraph,
+    module_names: &[String],
+) -> BTreeMap<String, String> {
+    let scans: Vec<(String, ModuleXmlScan)> = module_names
+        .par_iter()
+        .filter_map(|name| {
+            let m = graph.modules.get(name)?;
+            Some((
+                name.clone(),
+                scan_module_xml(&m.name, &m.path, &m.manifest.data, &m.manifest.demo),
+            ))
+        })
+        .collect();
+
+    let mut xmlid_owners: BTreeMap<String, String> = BTreeMap::new();
+    for (mod_name, scan) in scans {
+        for def in scan.defs {
+            xmlid_owners
+                .entry(def.xmlid)
+                .or_insert_with(|| mod_name.clone());
+        }
+        for xid in scan.extra_xmlids {
+            xmlid_owners
+                .entry(xid)
+                .or_insert_with(|| mod_name.clone());
+        }
+    }
+    xmlid_owners
 }
 
 pub fn render_xml_text(r: &XmlChainReport) -> String {
@@ -1027,9 +1097,11 @@ pub fn render_views_text(r: &ModelViewsReport) -> String {
 pub fn render_verify_refs_text(r: &VerifyRefsReport) -> String {
     let mut lines = Vec::new();
     lines.push(format!(
-        "verify-refs {}: {} (refs={}, models={}, missing={}, undeclared_deps={}, dynamic={})",
+        "verify-refs {}: {} (scanned={}, phase2={}, refs={}, models={}, missing={}, undeclared_deps={}, dynamic={})",
         r.module,
         if r.ok { "OK" } else { "FAILED" },
+        r.modules_scanned,
+        r.phase2_scanned,
         r.refs_checked,
         r.models_checked,
         r.missing_refs.len(),

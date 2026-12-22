@@ -129,11 +129,51 @@ fn verify_refs_distinguishes_missing_undeclared_and_dynamic_refs() {
     let report = verify_refs(&graph, "my_mod").unwrap();
 
     assert!(!report.ok);
+    assert!(report.phase2_scanned);
     assert_eq!(report.missing_refs.len(), 1);
     assert_eq!(report.missing_refs[0].ref_value, "missing_mod.nope");
     assert_eq!(report.undeclared_dependencies.len(), 1);
     assert_eq!(report.undeclared_dependencies[0].ref_value, "other_mod.other_tpl");
     assert_eq!(report.dynamic_refs.len(), 1);
+}
+
+#[test]
+fn verify_refs_skips_phase2_when_all_refs_resolve_in_depends_closure() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/models/partner.py"),
+        "from odoo import models\nclass Partner(models.Model):\n    _name = 'res.partner'\n",
+    );
+    write_file(
+        &root.join("unrelated/__manifest__.py"),
+        "{'name': 'Unrelated', 'depends': ['base'], 'data': ['views/bad.xml']}",
+    );
+    write_file(&root.join("unrelated/views/bad.xml"), "<odoo><not-closed></odoo>");
+    write_file(
+        &root.join("clean_mod/__manifest__.py"),
+        "{'name': 'Clean', 'depends': ['base'], 'data': ['views/ok.xml']}",
+    );
+    write_file(
+        &root.join("clean_mod/views/ok.xml"),
+        "<odoo><template id=\"ok_tpl\"><div/></template><template id=\"ok_call\"><t t-call=\"clean_mod.ok_tpl\"/></template></odoo>",
+    );
+
+    let ws = resolve_workspace(&WorkspaceOptions {
+        root: root.to_path_buf(),
+        config: None,
+        addons_path: vec![root.to_path_buf()],
+        odoo_src: None,
+    })
+    .unwrap();
+    let graph = ModuleGraph::build(&ws);
+    let report = verify_refs(&graph, "clean_mod").unwrap();
+
+    assert!(report.ok);
+    assert!(!report.phase2_scanned);
+    assert_eq!(report.modules_scanned, 2);
 }
 
 #[test]

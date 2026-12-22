@@ -1,6 +1,6 @@
 [package]
 name = "odoo-inspect"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Fast, static, read-only Rust CLI for inspecting Odoo 16-20 module graphs, model inheritance, XML/QWeb chains, and references"
 license = "MIT"
