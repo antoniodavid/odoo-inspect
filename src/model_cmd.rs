@@ -65,6 +65,7 @@ pub struct AclRow {
     pub model_id: String,
     pub group_id: String,
     pub permissions: String,
+    pub domain: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,7 +110,7 @@ pub fn inspect_model(graph: &ModuleGraph, query: &ModelQuery<'_>) -> Result<Mode
         .par_iter()
         .map(|(mod_name, mod_path)| {
             let contribs = scan_module_models(mod_name, mod_path, model_name, include_tests);
-            let acls = scan_module_acls(mod_name, mod_path, &model_xml_suffix);
+            let acls = scan_module_acls(mod_name, mod_path, model_name, &model_xml_suffix);
             (contribs, acls)
         })
         .collect();
@@ -672,7 +673,12 @@ fn parse_legacy_sql_constraints(rhs: Node<'_>, src: &[u8]) -> Vec<ConstraintInfo
     out
 }
 
-fn scan_module_acls(mod_name: &str, mod_path: &Path, model_xml_suffix: &str) -> Vec<AclRow> {
+fn scan_module_acls(
+    mod_name: &str,
+    mod_path: &Path,
+    model_name: &str,
+    model_xml_suffix: &str,
+) -> Vec<AclRow> {
     let mut rows = Vec::new();
     for rel in ["security/ir.access.csv", "security/ir.model.access.csv"] {
         let full = mod_path.join(rel);
@@ -691,8 +697,11 @@ fn scan_module_acls(mod_name: &str, mod_path: &Path, model_xml_suffix: &str) -> 
             headers.iter().position(|h| names.contains(h))
         };
         let id_i = col_idx(&["id"]);
-        let model_i = col_idx(&["model_id:id", "model_id/id"]);
-        let group_i = col_idx(&["group_id:id", "group_id/id"]);
+        // Odoo 16-19 uses model_id:id / model_id/id with model_<underscored>; Odoo 20 ir.access.csv uses model_id with dotted name
+        let model_i = col_idx(&["model_id:id", "model_id/id", "model_id"]);
+        let group_i = col_idx(&["group_id:id", "group_id/id", "group_id"]);
+        let op_i = col_idx(&["operation"]);
+        let domain_i = col_idx(&["domain"]);
         let r_i = col_idx(&["perm_read"]);
         let w_i = col_idx(&["perm_write"]);
         let c_i = col_idx(&["perm_create"]);
@@ -711,7 +720,8 @@ fn scan_module_acls(mod_name: &str, mod_path: &Path, model_xml_suffix: &str) -> 
             let Some(model_val) = cols.get(model_i).map(|s| s.trim()) else {
                 continue;
             };
-            let matches = model_val == model_xml_suffix
+            let matches = model_val == model_name
+                || model_val == model_xml_suffix
                 || model_val.ends_with(&format!(".{model_xml_suffix}"));
             if !matches {
                 continue;
@@ -722,20 +732,35 @@ fn scan_module_acls(mod_name: &str, mod_path: &Path, model_xml_suffix: &str) -> 
                 .map(|s| s.trim())
                 .unwrap_or("")
                 .to_string();
-            let flag = |idx: Option<usize>, ch: char| -> char {
-                let on = idx
-                    .and_then(|i| cols.get(i))
-                    .map(|s| matches!(s.trim(), "1" | "true" | "True"))
-                    .unwrap_or(false);
-                if on { ch } else { '-' }
+            let permissions = if let Some(oi) = op_i {
+                let op = cols.get(oi).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_default();
+                format!(
+                    "{}{}{}{}",
+                    if op.contains('r') { 'r' } else { '-' },
+                    if op.contains('w') || op.contains('u') { 'w' } else { '-' },
+                    if op.contains('c') { 'c' } else { '-' },
+                    if op.contains('d') { 'u' } else { '-' }
+                )
+            } else {
+                let flag = |idx: Option<usize>, ch: char| -> char {
+                    let on = idx
+                        .and_then(|i| cols.get(i))
+                        .map(|s| matches!(s.trim(), "1" | "true" | "True"))
+                        .unwrap_or(false);
+                    if on { ch } else { '-' }
+                };
+                format!(
+                    "{}{}{}{}",
+                    flag(r_i, 'r'),
+                    flag(w_i, 'w'),
+                    flag(c_i, 'c'),
+                    flag(u_i, 'u')
+                )
             };
-            let permissions = format!(
-                "{}{}{}{}",
-                flag(r_i, 'r'),
-                flag(w_i, 'w'),
-                flag(c_i, 'c'),
-                flag(u_i, 'u')
-            );
+            let domain = domain_i
+                .and_then(|i| cols.get(i))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             rows.push(AclRow {
                 module: mod_name.to_string(),
                 file: rel.to_string(),
@@ -744,6 +769,7 @@ fn scan_module_acls(mod_name: &str, mod_path: &Path, model_xml_suffix: &str) -> 
                 model_id: model_val.to_string(),
                 group_id,
                 permissions,
+                domain,
             });
         }
     }
