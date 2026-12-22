@@ -1,4 +1,5 @@
 use crate::env_cmd::{build_env_report, render_env_text};
+use crate::graph::{render_deps_text, ModuleGraph};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
@@ -44,6 +45,11 @@ pub struct Cli {
 pub enum Commands {
     /// Detect Odoo version, edition, addons_path, Doodba remaps, and discrepancies
     Env,
+    /// Show transitive depends, auto_install bridges, and reverse dependents for a module
+    Deps {
+        /// Target Odoo module technical name
+        module: String,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -58,18 +64,28 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         Commands::Env => {
             let report = build_env_report(&ws);
             match cli.format {
-                OutputFormat::Json => {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&report)
-                            .map_err(|e| format!("json serialization failed: {e}"))?
-                    );
-                }
-                OutputFormat::Text => {
-                    println!("{}", render_env_text(&report));
-                }
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_env_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Deps { module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = graph.deps_report(&module)?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_deps_text(&report)),
             }
             Ok(0)
         }
     }
+}
+
+fn print_json<T: serde::Serialize>(value: &T) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value)
+            .map_err(|e| format!("json serialization failed: {e}"))?
+    );
+    Ok(())
 }
