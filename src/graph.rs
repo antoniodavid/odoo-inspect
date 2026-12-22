@@ -10,11 +10,13 @@ use std::path::PathBuf;
 pub struct ModuleInfo {
     pub name: String,
     pub path: PathBuf,
+    pub is_local: bool,
     pub manifest: Manifest,
 }
 
 #[derive(Debug, Clone)]
 pub struct ModuleGraph {
+    pub root: PathBuf,
     pub modules: BTreeMap<String, ModuleInfo>,
     pub load_order: Vec<String>,
     pub order_index: BTreeMap<String, usize>,
@@ -26,6 +28,7 @@ pub struct ModuleEntry {
     pub name: String,
     pub version: Option<String>,
     pub path: PathBuf,
+    pub is_local: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -89,11 +92,13 @@ impl ModuleGraph {
         for (name, path, res) in parsed {
             match res {
                 Ok(manifest) => {
+                    let is_local = path.starts_with(&ws.root);
                     modules.insert(
                         name.clone(),
                         ModuleInfo {
                             name,
                             path,
+                            is_local,
                             manifest,
                         },
                     );
@@ -110,11 +115,27 @@ impl ModuleGraph {
             .collect();
 
         ModuleGraph {
+            root: ws.root.clone(),
             modules,
             load_order,
             order_index,
             parse_errors,
         }
+    }
+
+    pub fn is_local_module(&self, module: &str) -> bool {
+        self.modules.get(module).is_some_and(|m| m.is_local)
+    }
+
+    pub fn resolve_file_path(&self, module: &str, rel_file: &str) -> String {
+        let Some(info) = self.modules.get(module) else {
+            return rel_file.replace('\\', "/");
+        };
+        let joined = info.path.join(rel_file);
+        fs::canonicalize(&joined)
+            .unwrap_or(joined)
+            .to_string_lossy()
+            .replace('\\', "/")
     }
 
     pub fn sort_by_load_order(&self, names: impl IntoIterator<Item = String>) -> Vec<String> {
@@ -226,6 +247,7 @@ impl ModuleGraph {
                     name: m.name.clone(),
                     version: m.manifest.version.clone(),
                     path: m.path.clone(),
+                    is_local: m.is_local,
                 })
             })
             .collect();

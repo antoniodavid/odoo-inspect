@@ -91,7 +91,7 @@ class DemoItemExt(models.Model):
     })
     .unwrap();
     let graph = ModuleGraph::build(&ws);
-    let report = inspect_field(&graph, "demo.item.amount", Some("mod_a")).unwrap();
+    let report = inspect_field(&graph, "demo.item.amount", Some("mod_a"), false).unwrap();
 
     assert_eq!(report.definitions.len(), 2);
     assert_eq!(report.definitions[0].module, "mod_a");
@@ -142,7 +142,7 @@ fn traces_method_override_chain_and_detects_missing_super() {
     })
     .unwrap();
     let graph = ModuleGraph::build(&ws);
-    let report = inspect_method(&graph, "demo.order.action_confirm", Some("m1")).unwrap();
+    let report = inspect_method(&graph, "demo.order.action_confirm", Some("m1"), false).unwrap();
 
     assert_eq!(report.overrides_count, 3);
     assert_eq!(report.breaks_super_count, 1);

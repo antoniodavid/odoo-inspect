@@ -70,6 +70,9 @@ pub enum Commands {
         /// Include files under tests/
         #[arg(long)]
         include_tests: bool,
+        /// Show only contributions belonging to modules under --root
+        #[arg(long)]
+        only_local: bool,
     },
     /// Trace full view/QWeb template inheritance tree (ancestors, descendants, xpath, t-call)
     Xml {
@@ -91,6 +94,9 @@ pub enum Commands {
         /// Limit scan to the search universe of this module
         #[arg(long)]
         module: Option<String>,
+        /// Show only definitions, reactive methods, and view usages under --root
+        #[arg(long)]
+        only_local: bool,
     },
     /// Trace a method's topological override chain and super() calls
     Method {
@@ -99,6 +105,9 @@ pub enum Commands {
         /// Limit scan to the search universe of this module
         #[arg(long)]
         module: Option<String>,
+        /// Show only overrides under --root (preserving full-chain super() break checks)
+        #[arg(long)]
+        only_local: bool,
     },
     /// List all views for a model grouped by view type with full inheritance trees
     Views {
@@ -107,6 +116,9 @@ pub enum Commands {
         /// Limit scan to the search universe of this module
         #[arg(long)]
         module: Option<String>,
+        /// Keep only views under --root and their required parent chains
+        #[arg(long)]
+        only_local: bool,
     },
     /// Show ACL rows, ir.rule record rules, and field groups= for a model
     Security {
@@ -115,6 +127,9 @@ pub enum Commands {
         /// Limit scan to the search universe of this module
         #[arg(long)]
         module: Option<String>,
+        /// Show only ACLs, record rules, and field groups under --root
+        #[arg(long)]
+        only_local: bool,
     },
 }
 
@@ -149,6 +164,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             module,
             limit,
             include_tests,
+            only_local,
         } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_model(
@@ -158,6 +174,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     scope_module: module.as_deref(),
                     limit,
                     include_tests,
+                    only_local,
                 },
             )?;
             match cli.format {
@@ -184,36 +201,52 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             }
             Ok(if report.ok { 0 } else { 1 })
         }
-        Commands::Field { target, module } => {
+        Commands::Field {
+            target,
+            module,
+            only_local,
+        } => {
             let graph = ModuleGraph::build(&ws);
-            let report = inspect_field(&graph, &target, module.as_deref())?;
+            let report = inspect_field(&graph, &target, module.as_deref(), only_local)?;
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_field_text(&report)),
             }
             Ok(0)
         }
-        Commands::Method { target, module } => {
+        Commands::Method {
+            target,
+            module,
+            only_local,
+        } => {
             let graph = ModuleGraph::build(&ws);
-            let report = inspect_method(&graph, &target, module.as_deref())?;
+            let report = inspect_method(&graph, &target, module.as_deref(), only_local)?;
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_method_text(&report)),
             }
             Ok(0)
         }
-        Commands::Views { model, module } => {
+        Commands::Views {
+            model,
+            module,
+            only_local,
+        } => {
             let graph = ModuleGraph::build(&ws);
-            let report = inspect_model_views(&graph, &model, module.as_deref())?;
+            let report = inspect_model_views(&graph, &model, module.as_deref(), only_local)?;
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_views_text(&report)),
             }
             Ok(0)
         }
-        Commands::Security { model, module } => {
+        Commands::Security {
+            model,
+            module,
+            only_local,
+        } => {
             let graph = ModuleGraph::build(&ws);
-            let report = inspect_security(&graph, &model, module.as_deref())?;
+            let report = inspect_security(&graph, &model, module.as_deref(), only_local)?;
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_security_text(&report)),

@@ -62,7 +62,7 @@ class SecureDoc(models.Model):
     })
     .unwrap();
     let graph = ModuleGraph::build(&ws);
-    let report = inspect_security(&graph, "secure.doc", Some("sec_mod")).unwrap();
+    let report = inspect_security(&graph, "secure.doc", Some("sec_mod"), false).unwrap();
 
     assert_eq!(report.acl_rows.len(), 1);
     assert_eq!(report.acl_rows[0].permissions, "rw--");
@@ -120,7 +120,7 @@ fn parses_odoo20_unified_ir_access_csv_with_operation_and_domain() {
     })
     .unwrap();
     let graph = ModuleGraph::build(&ws);
-    let report = inspect_security(&graph, "agent.approval", Some("v20_mod")).unwrap();
+    let report = inspect_security(&graph, "agent.approval", Some("v20_mod"), false).unwrap();
 
     assert_eq!(report.acl_rows.len(), 2);
     assert_eq!(report.acl_rows[0].permissions, "rw--");

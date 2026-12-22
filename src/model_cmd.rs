@@ -46,6 +46,8 @@ pub struct ConstraintInfo {
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelContribution {
     pub module: String,
+    pub is_local: bool,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub class_name: String,
@@ -59,6 +61,8 @@ pub struct ModelContribution {
 #[derive(Debug, Clone, Serialize)]
 pub struct AclRow {
     pub module: String,
+    pub is_local: bool,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub id: String,
@@ -72,6 +76,7 @@ pub struct AclRow {
 pub struct ModelReport {
     pub model: String,
     pub scope_module: Option<String>,
+    pub only_local: bool,
     pub modules_scanned: usize,
     pub contributions_count: usize,
     pub truncated: bool,
@@ -85,6 +90,7 @@ pub struct ModelQuery<'a> {
     pub scope_module: Option<&'a str>,
     pub limit: usize,
     pub include_tests: bool,
+    pub only_local: bool,
 }
 
 pub fn inspect_model(graph: &ModuleGraph, query: &ModelQuery<'_>) -> Result<ModelReport, String> {
@@ -122,6 +128,20 @@ pub fn inspect_model(graph: &ModuleGraph, query: &ModelQuery<'_>) -> Result<Mode
         acl_rows.extend(a);
     }
 
+    for c in &mut contributions {
+        c.is_local = graph.is_local_module(&c.module);
+        c.path = graph.resolve_file_path(&c.module, &c.file);
+    }
+    for a in &mut acl_rows {
+        a.is_local = graph.is_local_module(&a.module);
+        a.path = graph.resolve_file_path(&a.module, &a.file);
+    }
+
+    if query.only_local {
+        contributions.retain(|c| c.is_local);
+        acl_rows.retain(|a| a.is_local);
+    }
+
     contributions.sort_by_key(|c| {
         (
             graph.order_index.get(&c.module).copied().unwrap_or(usize::MAX),
@@ -146,6 +166,7 @@ pub fn inspect_model(graph: &ModuleGraph, query: &ModelQuery<'_>) -> Result<Mode
     Ok(ModelReport {
         model: model_name.to_string(),
         scope_module: query.scope_module.map(String::from),
+        only_local: query.only_local,
         modules_scanned: targets.len(),
         contributions_count,
         truncated,
@@ -305,6 +326,8 @@ fn parse_model_contributions(
 
         results.push(ModelContribution {
             module: mod_name.to_string(),
+            is_local: false,
+            path: String::new(),
             file: rel_file.to_string(),
             line: class_node.start_position().row + 1,
             class_name,
@@ -763,6 +786,8 @@ fn scan_module_acls(
                 .filter(|s| !s.is_empty());
             rows.push(AclRow {
                 module: mod_name.to_string(),
+                is_local: false,
+                path: String::new(),
                 file: rel.to_string(),
                 line: line_idx + 1,
                 id,
@@ -848,8 +873,9 @@ pub fn render_model_text(r: &ModelReport) -> String {
         .as_deref()
         .map(|s| format!(" (scope: {s})"))
         .unwrap_or_default();
+    let local_note = if r.only_local { " [only-local]" } else { "" };
     lines.push(format!(
-        "Model: {}{scope_note} | scanned {} modules | {} contribution(s){}",
+        "Model: {}{scope_note}{local_note} | scanned {} modules | {} contribution(s){}",
         r.model,
         r.modules_scanned,
         r.contributions_count,
@@ -857,11 +883,12 @@ pub fn render_model_text(r: &ModelReport) -> String {
     ));
 
     for c in &r.contributions {
+        let tag = if c.is_local { " [local]" } else { "" };
         lines.push(format!(
-            "\n[{}] {} ({}:{}) class {} [{}]",
+            "\n[{}]{tag} {} ({}:{}) class {} [{}]",
             c.module,
             c.kind,
-            c.file,
+            c.path,
             c.line,
             c.class_name,
             c.base_classes.join(", ")
@@ -916,8 +943,9 @@ pub fn render_model_text(r: &ModelReport) -> String {
     if !r.acl_rows.is_empty() {
         lines.push(format!("\nACL rows ({}):", r.acl_rows.len()));
         for a in &r.acl_rows {
+            let tag = if a.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  - [{}] {} group={} {} ({}:{})",
+                "  - [{}]{tag} {} group={} {} ({}:{})",
                 a.module,
                 a.id,
                 if a.group_id.is_empty() {
@@ -926,7 +954,7 @@ pub fn render_model_text(r: &ModelReport) -> String {
                     &a.group_id
                 },
                 a.permissions,
-                a.file,
+                a.path,
                 a.line
             ));
         }

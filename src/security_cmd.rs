@@ -8,8 +8,10 @@ use std::fs;
 #[derive(Debug, Clone, Serialize)]
 pub struct RecordRuleInfo {
     pub module: String,
+    pub is_local: bool,
     pub xmlid: String,
     pub name: Option<String>,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub domain_force: Option<String>,
@@ -21,6 +23,8 @@ pub struct RecordRuleInfo {
 #[derive(Debug, Clone, Serialize)]
 pub struct FieldGroupInfo {
     pub module: String,
+    pub is_local: bool,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub field: String,
@@ -31,6 +35,7 @@ pub struct FieldGroupInfo {
 pub struct SecurityReport {
     pub model: String,
     pub scope_module: Option<String>,
+    pub only_local: bool,
     pub modules_scanned: usize,
     pub acl_rows: Vec<AclRow>,
     pub record_rules: Vec<RecordRuleInfo>,
@@ -41,6 +46,7 @@ pub fn inspect_security(
     graph: &ModuleGraph,
     model: &str,
     scope_module: Option<&str>,
+    only_local: bool,
 ) -> Result<SecurityReport, String> {
     let model_report = inspect_model(
         graph,
@@ -49,6 +55,7 @@ pub fn inspect_security(
             scope_module,
             limit: usize::MAX,
             include_tests: false,
+            only_local: false,
         },
     )?;
 
@@ -58,6 +65,8 @@ pub fn inspect_security(
             if let Some(ref g) = f.groups {
                 field_groups.push(FieldGroupInfo {
                     module: c.module.clone(),
+                    is_local: c.is_local,
+                    path: c.path.clone(),
                     file: c.file.clone(),
                     line: f.line,
                     field: f.name.clone(),
@@ -116,6 +125,18 @@ pub fn inspect_security(
         })
         .collect();
 
+    for r in &mut record_rules {
+        r.is_local = graph.is_local_module(&r.module);
+        r.path = graph.resolve_file_path(&r.module, &r.file);
+    }
+
+    let mut acl_rows = model_report.acl_rows;
+    if only_local {
+        acl_rows.retain(|a| a.is_local);
+        record_rules.retain(|r| r.is_local);
+        field_groups.retain(|fg| fg.is_local);
+    }
+
     record_rules.sort_by_key(|r| {
         (
             graph
@@ -131,8 +152,9 @@ pub fn inspect_security(
     Ok(SecurityReport {
         model: model.to_string(),
         scope_module: scope_module.map(String::from),
+        only_local,
         modules_scanned: model_report.modules_scanned,
-        acl_rows: model_report.acl_rows,
+        acl_rows,
         record_rules,
         field_groups,
     })
@@ -240,8 +262,10 @@ fn parse_ir_rule(
 
     Some(RecordRuleInfo {
         module: mod_name.to_string(),
+        is_local: false,
         xmlid,
         name,
+        path: String::new(),
         file: rel_file.to_string(),
         line: doc.text_pos_at(rec.range().start).row as usize,
         domain_force,
@@ -294,8 +318,9 @@ pub fn render_security_text(r: &SecurityReport) -> String {
         .as_deref()
         .map(|s| format!(" (scope: {s})"))
         .unwrap_or_default();
+    let local_note = if r.only_local { " [only-local]" } else { "" };
     lines.push(format!(
-        "Security for {}{scope} | scanned {} modules | {} ACLs | {} ir.rule | {} field groups",
+        "Security for {}{scope}{local_note} | scanned {} modules | {} ACLs | {} ir.rule | {} field groups",
         r.model,
         r.modules_scanned,
         r.acl_rows.len(),
@@ -306,8 +331,9 @@ pub fn render_security_text(r: &SecurityReport) -> String {
     if !r.acl_rows.is_empty() {
         lines.push("\nACL rows:".to_string());
         for a in &r.acl_rows {
+            let tag = if a.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  - [{}] {} group={} {} ({}:{})",
+                "  - [{}]{tag} {} group={} {} ({}:{})",
                 a.module,
                 a.id,
                 if a.group_id.is_empty() {
@@ -316,7 +342,7 @@ pub fn render_security_text(r: &SecurityReport) -> String {
                     &a.group_id
                 },
                 a.permissions,
-                a.file,
+                a.path,
                 a.line
             ));
             if let Some(ref dom) = a.domain {
@@ -328,14 +354,15 @@ pub fn render_security_text(r: &SecurityReport) -> String {
     if !r.record_rules.is_empty() {
         lines.push("\nRecord rules (ir.rule):".to_string());
         for rule in &r.record_rules {
+            let tag = if rule.is_local { " [local]" } else { "" };
             let scope_tag = if rule.global {
                 "GLOBAL".to_string()
             } else {
                 format!("groups=[{}]", rule.groups.join(", "))
             };
             lines.push(format!(
-                "  - [{}] {} {} {} ({}:{})",
-                rule.module, rule.xmlid, rule.permissions, scope_tag, rule.file, rule.line
+                "  - [{}]{tag} {} {} {} ({}:{})",
+                rule.module, rule.xmlid, rule.permissions, scope_tag, rule.path, rule.line
             ));
             if let Some(ref dom) = rule.domain_force {
                 lines.push(format!("      domain: {dom}"));
@@ -346,9 +373,10 @@ pub fn render_security_text(r: &SecurityReport) -> String {
     if !r.field_groups.is_empty() {
         lines.push("\nField groups:".to_string());
         for fg in &r.field_groups {
+            let tag = if fg.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  - [{}] {} groups={} ({}:{})",
-                fg.module, fg.field, fg.groups, fg.file, fg.line
+                "  - [{}]{tag} {} groups={} ({}:{})",
+                fg.module, fg.field, fg.groups, fg.path, fg.line
             ));
         }
     }

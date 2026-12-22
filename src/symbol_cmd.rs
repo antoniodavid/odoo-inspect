@@ -9,6 +9,8 @@ use std::fs;
 #[derive(Debug, Clone, Serialize)]
 pub struct FieldOccurrence {
     pub module: String,
+    pub is_local: bool,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub class_name: String,
@@ -19,6 +21,8 @@ pub struct FieldOccurrence {
 #[derive(Debug, Clone, Serialize)]
 pub struct ReactiveMethod {
     pub module: String,
+    pub is_local: bool,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub class_name: String,
@@ -30,7 +34,9 @@ pub struct ReactiveMethod {
 #[derive(Debug, Clone, Serialize)]
 pub struct FieldViewUsage {
     pub module: String,
+    pub is_local: bool,
     pub xmlid: String,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub usage: String,
@@ -41,6 +47,7 @@ pub struct FieldReport {
     pub model: String,
     pub field: String,
     pub scope_module: Option<String>,
+    pub only_local: bool,
     pub modules_scanned: usize,
     pub definitions: Vec<FieldOccurrence>,
     pub reactive_methods: Vec<ReactiveMethod>,
@@ -67,6 +74,7 @@ pub fn inspect_field(
     graph: &ModuleGraph,
     target: &str,
     scope_module: Option<&str>,
+    only_local: bool,
 ) -> Result<FieldReport, String> {
     let (model, field) = split_model_symbol(target, "field")?;
     let model_report = inspect_model(
@@ -76,6 +84,7 @@ pub fn inspect_field(
             scope_module,
             limit: usize::MAX,
             include_tests: false,
+            only_local: false,
         },
     )?;
 
@@ -96,6 +105,8 @@ pub fn inspect_field(
                 }
                 definitions.push(FieldOccurrence {
                     module: c.module.clone(),
+                    is_local: c.is_local,
+                    path: c.path.clone(),
                     file: c.file.clone(),
                     line: f.line,
                     class_name: c.class_name.clone(),
@@ -123,6 +134,8 @@ pub fn inspect_field(
                 reasons.dedup();
                 reactive_methods.push(ReactiveMethod {
                     module: c.module.clone(),
+                    is_local: c.is_local,
+                    path: c.path.clone(),
                     file: c.file.clone(),
                     line: m.line,
                     class_name: c.class_name.clone(),
@@ -146,6 +159,11 @@ pub fn inspect_field(
     };
 
     let mut view_usages = scan_field_view_usages(graph, &module_names, model, field);
+    if only_local {
+        definitions.retain(|d| d.is_local);
+        reactive_methods.retain(|m| m.is_local);
+        view_usages.retain(|u| u.is_local);
+    }
     view_usages.sort_by_key(|u| {
         (
             graph.order_index.get(&u.module).copied().unwrap_or(usize::MAX),
@@ -163,6 +181,7 @@ pub fn inspect_field(
         model: model.to_string(),
         field: field.to_string(),
         scope_module: scope_module.map(String::from),
+        only_local,
         modules_scanned: model_report.modules_scanned,
         definitions,
         reactive_methods,
@@ -266,9 +285,13 @@ fn scan_field_view_usages(
             continue;
         }
         for (line, usage) in e.usages {
+            let is_local = graph.is_local_module(&e.module);
+            let path = graph.resolve_file_path(&e.module, &e.file);
             out.push(FieldViewUsage {
                 module: e.module.clone(),
+                is_local,
                 xmlid: e.xmlid.clone(),
+                path,
                 file: e.file.clone(),
                 line,
                 usage,
@@ -482,6 +505,8 @@ fn qualify(module: &str, raw: &str) -> String {
 #[derive(Debug, Clone, Serialize)]
 pub struct MethodOverride {
     pub module: String,
+    pub is_local: bool,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub class_name: String,
@@ -497,7 +522,9 @@ pub struct MethodReport {
     pub model: String,
     pub method: String,
     pub scope_module: Option<String>,
+    pub only_local: bool,
     pub modules_scanned: usize,
+    pub total_overrides_count: usize,
     pub overrides_count: usize,
     pub breaks_super_count: usize,
     pub overrides: Vec<MethodOverride>,
@@ -507,6 +534,7 @@ pub fn inspect_method(
     graph: &ModuleGraph,
     target: &str,
     scope_module: Option<&str>,
+    only_local: bool,
 ) -> Result<MethodReport, String> {
     let (model, method) = split_model_symbol(target, "method")?;
     let model_report = inspect_model(
@@ -516,6 +544,7 @@ pub fn inspect_method(
             scope_module,
             limit: usize::MAX,
             include_tests: false,
+            only_local: false,
         },
     )?;
 
@@ -525,6 +554,8 @@ pub fn inspect_method(
             if m.name == method {
                 overrides.push(MethodOverride {
                     module: c.module.clone(),
+                    is_local: c.is_local,
+                    path: c.path.clone(),
                     file: c.file.clone(),
                     line: m.line,
                     class_name: c.class_name.clone(),
@@ -538,19 +569,25 @@ pub fn inspect_method(
         }
     }
 
-    let mut breaks_super_count = 0usize;
+    // Compute super() chain breaks on the FULL topological chain before optional --only-local filtering
     for (idx, ov) in overrides.iter_mut().enumerate() {
         if idx > 0 && !ov.calls_super {
             ov.breaks_super_chain = true;
-            breaks_super_count += 1;
         }
     }
+    let total_overrides_count = overrides.len();
+    if only_local {
+        overrides.retain(|ov| ov.is_local);
+    }
+    let breaks_super_count = overrides.iter().filter(|ov| ov.breaks_super_chain).count();
 
     Ok(MethodReport {
         model: model.to_string(),
         method: method.to_string(),
         scope_module: scope_module.map(String::from),
+        only_local,
         modules_scanned: model_report.modules_scanned,
+        total_overrides_count,
         overrides_count: overrides.len(),
         breaks_super_count,
         overrides,
@@ -564,30 +601,36 @@ pub fn render_method_text(r: &MethodReport) -> String {
         .as_deref()
         .map(|s| format!(" (scope: {s})"))
         .unwrap_or_default();
+    let override_summary = if r.only_local {
+        format!("{} local / {} total override(s)", r.overrides_count, r.total_overrides_count)
+    } else {
+        format!("{} override(s)", r.overrides_count)
+    };
     lines.push(format!(
-        "Method: {}.{}{} | scanned {} modules | {} override(s) | {} chain break(s)",
-        r.model, r.method, scope, r.modules_scanned, r.overrides_count, r.breaks_super_count
+        "Method: {}.{}{} | scanned {} modules | {override_summary} | {} chain break(s)",
+        r.model, r.method, scope, r.modules_scanned, r.breaks_super_count
     ));
     for (idx, ov) in r.overrides.iter().enumerate() {
-        let super_tag = if idx == 0 && !ov.calls_super {
-            "base"
+        let super_tag = if ov.breaks_super_chain {
+            "BREAKS super() CHAIN"
         } else if ov.calls_super {
             "calls super()"
         } else {
-            "BREAKS super() CHAIN"
+            "base"
         };
         let decs = if ov.decorators.is_empty() {
             String::new()
         } else {
             format!(" [{}]", ov.decorators.join(" "))
         };
+        let local_tag = if ov.is_local { " [local]" } else { "" };
         lines.push(format!(
-            "  {}. [{}] def {}{} ({}:{}) — {super_tag}{decs}",
+            "  {}. [{}]{local_tag} def {}{} ({}:{}) — {super_tag}{decs}",
             idx + 1,
             ov.module,
             r.method,
             ov.params,
-            ov.file,
+            ov.path,
             ov.line
         ));
     }
@@ -601,9 +644,17 @@ pub fn render_field_text(r: &FieldReport) -> String {
         .as_deref()
         .map(|s| format!(" (scope: {s})"))
         .unwrap_or_default();
+    let local_note = if r.only_local { " [only-local]" } else { "" };
     lines.push(format!(
         "Field: {}.{}{} | scanned {} modules",
-        r.model, r.field, scope, r.modules_scanned
+        r.model,
+        r.field,
+        if scope.is_empty() {
+            local_note.to_string()
+        } else {
+            format!("{scope}{local_note}")
+        },
+        r.modules_scanned
     ));
 
     lines.push(format!("Definitions / overrides ({}):", r.definitions.len()));
@@ -642,12 +693,13 @@ pub fn render_field_text(r: &FieldReport) -> String {
         if let Some(tr) = d.info.tracking {
             attrs.push(format!("tracking={tr}"));
         }
+        let local_tag = if d.is_local { " [local]" } else { "" };
         lines.push(format!(
-            "  - [{}] {} {} ({}:{}) {}",
+            "  - [{}]{local_tag} {} {} ({}:{}) {}",
             d.module,
             d.kind,
             d.info.field_type,
-            d.file,
+            d.path,
             d.line,
             attrs.join(" ")
         ));
@@ -656,11 +708,12 @@ pub fn render_field_text(r: &FieldReport) -> String {
     if !r.reactive_methods.is_empty() {
         lines.push(format!("Reactive methods ({}):", r.reactive_methods.len()));
         for m in &r.reactive_methods {
+            let local_tag = if m.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  - [{}] def {} ({}:{}) [{}]",
+                "  - [{}]{local_tag} def {} ({}:{}) [{}]",
                 m.module,
                 m.name,
-                m.file,
+                m.path,
                 m.line,
                 m.reasons.join(", ")
             ));
@@ -678,9 +731,10 @@ pub fn render_field_text(r: &FieldReport) -> String {
             }
         ));
         for u in &r.view_usages {
+            let local_tag = if u.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  - [{}] {} {} ({}:{})",
-                u.module, u.xmlid, u.usage, u.file, u.line
+                "  - [{}]{local_tag} {} {} ({}:{})",
+                u.module, u.xmlid, u.usage, u.path, u.line
             ));
         }
     }

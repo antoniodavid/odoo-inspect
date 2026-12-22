@@ -65,10 +65,23 @@ pub fn build_env_report(ws: &ResolvedWorkspace) -> EnvReport {
         for ms in &local_manifest_series {
             if ms != rel {
                 let count = series_counts.get(ms).copied().unwrap_or(0);
+                let mut offenders: Vec<String> = local_addons
+                    .iter()
+                    .filter(|a| a.series.as_deref() == Some(ms.as_str()))
+                    .map(|a| match a.version.as_deref() {
+                        Some(v) => format!("{} ({v})", a.name),
+                        None => a.name.clone(),
+                    })
+                    .collect();
+                if offenders.len() > 10 {
+                    offenders.truncate(10);
+                    offenders.push("...".to_string());
+                }
                 discrepancies.push(Discrepancy {
                     kind: "release_vs_manifest".to_string(),
                     message: format!(
-                        "release.py reports {rel} but {count} local addon manifest(s) declare {ms}"
+                        "release.py reports {rel} but {count} local addon manifest(s) declare {ms}: {}",
+                        offenders.join(", ")
                     ),
                 });
             }
@@ -102,7 +115,7 @@ pub fn build_env_report(ws: &ResolvedWorkspace) -> EnvReport {
         remappings: ws.remappings.clone(),
         local_addons_count: local_addons.len(),
         local_manifest_series,
-        local_addons_sample: local_addons.into_iter().take(12).collect(),
+        local_addons_sample: local_addons.into_iter().take(50).collect(),
         discrepancies,
         warnings: ws.warnings.clone(),
     }

@@ -87,6 +87,7 @@ class DemoItemExt(models.Model):
             scope_module: Some("core_mod"),
             limit: 50,
             include_tests: false,
+            only_local: false,
         },
     )
     .unwrap();

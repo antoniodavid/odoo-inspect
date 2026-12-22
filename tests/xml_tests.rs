@@ -240,7 +240,7 @@ fn groups_model_views_by_type_with_multilevel_extensions() {
     })
     .unwrap();
     let graph = ModuleGraph::build(&ws);
-    let report = inspect_model_views(&graph, "demo.item", Some("m_base")).unwrap();
+    let report = inspect_model_views(&graph, "demo.item", Some("m_base"), false).unwrap();
 
     assert_eq!(report.base_views_count, 2);
     assert_eq!(report.by_type["form"].len(), 1);

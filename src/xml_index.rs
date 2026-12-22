@@ -18,6 +18,7 @@ pub struct XpathOp {
 pub struct XmlDef {
     pub xmlid: String,
     pub module: String,
+    pub is_local: bool,
     pub kind: String,
     pub model: Option<String>,
     pub target_model: Option<String>,
@@ -25,6 +26,7 @@ pub struct XmlDef {
     pub inherit_id: Option<String>,
     pub priority: i32,
     pub mode: Option<String>,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub xpaths: Vec<XpathOp>,
@@ -35,8 +37,10 @@ pub struct XmlDef {
 pub struct ModelViewEntry {
     pub xmlid: String,
     pub module: String,
+    pub is_local: bool,
     pub priority: i32,
     pub mode: Option<String>,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub extensions: Vec<XmlTreeNode>,
@@ -46,6 +50,7 @@ pub struct ModelViewEntry {
 pub struct ModelViewsReport {
     pub model: String,
     pub scope_module: Option<String>,
+    pub only_local: bool,
     pub modules_scanned: usize,
     pub base_views_count: usize,
     pub by_type: BTreeMap<String, Vec<ModelViewEntry>>,
@@ -56,9 +61,11 @@ pub struct ModelViewsReport {
 pub struct XmlTreeNode {
     pub xmlid: String,
     pub module: String,
+    pub is_local: bool,
     pub kind: String,
     pub priority: i32,
     pub mode: Option<String>,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub xpaths: Vec<XpathOp>,
@@ -82,6 +89,7 @@ pub struct XmlChainReport {
 pub struct RefFinding {
     pub ref_value: String,
     pub kind: String,
+    pub path: String,
     pub file: String,
     pub line: usize,
     pub detail: String,
@@ -306,6 +314,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                         defs.push(XmlDef {
                             xmlid,
                             module: mod_name.to_string(),
+                            is_local: false,
                             kind: if rec_model == "ir.ui.view" {
                                 "view".to_string()
                             } else {
@@ -321,6 +330,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                             inherit_id,
                             priority,
                             mode,
+                            path: String::new(),
                             file: rel.clone(),
                             line,
                             xpaths,
@@ -354,6 +364,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                         defs.push(XmlDef {
                             xmlid,
                             module: mod_name.to_string(),
+                            is_local: false,
                             kind: "template".to_string(),
                             model: Some("ir.ui.view".to_string()),
                             target_model: None,
@@ -361,6 +372,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                             inherit_id,
                             priority,
                             mode: node.attribute("mode").map(String::from),
+                            path: String::new(),
                             file: rel.clone(),
                             line,
                             xpaths,
@@ -551,7 +563,9 @@ pub fn inspect_xml_chain(
     let mut t_calls_in_map: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     for scan in scans {
-        for def in scan.defs {
+        for mut def in scan.defs {
+            def.is_local = graph.is_local_module(&def.module);
+            def.path = graph.resolve_file_path(&def.module, &def.file);
             if let Some(ref parent) = def.inherit_id {
                 children_map.entry(parent.clone()).or_default().push(def.clone());
             }
@@ -651,9 +665,11 @@ fn build_descendant_tree(
         out.push(XmlTreeNode {
             xmlid: kid.xmlid,
             module: kid.module,
+            is_local: kid.is_local,
             kind: kid.kind,
             priority: kid.priority,
             mode: kid.mode,
+            path: kid.path,
             file: kid.file,
             line: kid.line,
             xpaths: kid.xpaths,
@@ -696,9 +712,11 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
     for r in target_scan.refs {
         match r.kind {
             "dynamic" => {
+                let path = graph.resolve_file_path(module_name, &r.file);
                 dynamic_refs.push(RefFinding {
                     ref_value: r.raw,
                     kind: "dynamic_ref".to_string(),
+                    path,
                     file: r.file,
                     line: r.line,
                     detail: "non-static QWeb expression (skipped)".to_string(),
@@ -759,9 +777,11 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
 
         for r in unresolved_models {
             if !known_models.contains(&r.raw) {
+                let path = graph.resolve_file_path(module_name, &r.file);
                 missing_refs.push(RefFinding {
                     ref_value: r.raw,
                     kind: "missing_model".to_string(),
+                    path,
                     file: r.file,
                     line: r.line,
                     detail: "model not found in active addons_path".to_string(),
@@ -780,9 +800,11 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
                     && !deps_closure.contains(owner_mod)
                     && owner_mod != "base"
                 {
+                    let path = graph.resolve_file_path(module_name, &r.file);
                     undeclared_dependencies.push(RefFinding {
                         ref_value: r.raw,
                         kind: "undeclared_dependency".to_string(),
+                        path,
                         file: r.file,
                         line: r.line,
                         detail: format!(
@@ -798,9 +820,11 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
                     && !deps_closure.contains(found_owner)
                     && found_owner != "base"
                 {
+                    let path = graph.resolve_file_path(module_name, &r.file);
                     undeclared_dependencies.push(RefFinding {
                         ref_value: r.raw,
                         kind: "undeclared_dependency".to_string(),
+                        path,
                         file: r.file,
                         line: r.line,
                         detail: format!(
@@ -809,9 +833,11 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
                     });
                 }
             } else {
+                let path = graph.resolve_file_path(module_name, &r.file);
                 missing_refs.push(RefFinding {
                     ref_value: r.raw,
                     kind: "missing_ref".to_string(),
+                    path,
                     file: r.file,
                     line: r.line,
                     detail: format!("XML ID '{qualified}' not found in active addons_path"),
@@ -882,16 +908,18 @@ pub fn render_xml_text(r: &XmlChainReport) -> String {
     if !r.ancestors.is_empty() {
         lines.push("Ancestors:".to_string());
         for a in &r.ancestors {
+            let local_tag = if a.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  ^ {} [{} p={}] ({}:{})",
-                a.xmlid, a.kind, a.priority, a.file, a.line
+                "  ^ {} [{} p={}]{local_tag} ({}:{})",
+                a.xmlid, a.kind, a.priority, a.path, a.line
             ));
         }
     }
     if let Some(ref t) = r.target {
+        let local_tag = if t.is_local { " [local]" } else { "" };
         lines.push(format!(
-            "Target: {} [{} p={}] ({}:{})",
-            t.xmlid, t.kind, t.priority, t.file, t.line
+            "Target: {} [{} p={}]{local_tag} ({}:{})",
+            t.xmlid, t.kind, t.priority, t.path, t.line
         ));
         for xp in &t.xpaths {
             lines.push(format!(
@@ -917,9 +945,10 @@ pub fn render_xml_text(r: &XmlChainReport) -> String {
 
 fn render_tree_node(node: &XmlTreeNode, depth: usize, lines: &mut Vec<String>) {
     let pad = "  ".repeat(depth);
+    let local_tag = if node.is_local { " [local]" } else { "" };
     lines.push(format!(
-        "{pad}v {} [{} p={}] ({}:{})",
-        node.xmlid, node.kind, node.priority, node.file, node.line
+        "{pad}v {} [{} p={}]{local_tag} ({}:{})",
+        node.xmlid, node.kind, node.priority, node.path, node.line
     ));
     for xp in &node.xpaths {
         lines.push(format!(
@@ -932,10 +961,25 @@ fn render_tree_node(node: &XmlTreeNode, depth: usize, lines: &mut Vec<String>) {
     }
 }
 
+fn prune_tree_to_local(nodes: Vec<XmlTreeNode>) -> Vec<XmlTreeNode> {
+    nodes
+        .into_iter()
+        .filter_map(|mut node| {
+            node.children = prune_tree_to_local(node.children);
+            if node.is_local || !node.children.is_empty() {
+                Some(node)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 pub fn inspect_model_views(
     graph: &ModuleGraph,
     model: &str,
     scope_module: Option<&str>,
+    only_local: bool,
 ) -> Result<ModelViewsReport, String> {
     let module_names: Vec<String> = if let Some(scope) = scope_module {
         graph
@@ -964,7 +1008,9 @@ pub fn inspect_model_views(
     let mut by_xmlid: BTreeMap<String, XmlDef> = BTreeMap::new();
     let mut children_map: BTreeMap<String, Vec<XmlDef>> = BTreeMap::new();
     for scan in scans {
-        for def in scan.defs {
+        for mut def in scan.defs {
+            def.is_local = graph.is_local_module(&def.module);
+            def.path = graph.resolve_file_path(&def.module, &def.file);
             if let Some(ref parent) = def.inherit_id {
                 children_map
                     .entry(parent.clone())
@@ -1013,8 +1059,10 @@ pub fn inspect_model_views(
         by_type.entry(vtype).or_default().push(ModelViewEntry {
             xmlid: bv.xmlid.clone(),
             module: bv.module.clone(),
+            is_local: bv.is_local,
             priority: bv.priority,
             mode: bv.mode.clone(),
+            path: bv.path.clone(),
             file: bv.file.clone(),
             line: bv.line,
             extensions,
@@ -1043,11 +1091,33 @@ pub fn inspect_model_views(
         )
     });
 
+    if only_local {
+        for entries in by_type.values_mut() {
+            let kept: Vec<ModelViewEntry> = entries
+                .drain(..)
+                .filter_map(|mut entry| {
+                    entry.extensions = prune_tree_to_local(entry.extensions);
+                    if entry.is_local || !entry.extensions.is_empty() {
+                        Some(entry)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            *entries = kept;
+        }
+        by_type.retain(|_, entries| !entries.is_empty());
+        orphan_extensions.retain(|d| d.is_local);
+    }
+
+    let base_views_count = by_type.values().map(Vec::len).sum();
+
     Ok(ModelViewsReport {
         model: model.to_string(),
         scope_module: scope_module.map(String::from),
+        only_local,
         modules_scanned: module_names.len(),
-        base_views_count: base_views.len(),
+        base_views_count,
         by_type,
         orphan_extensions,
     })
@@ -1060,16 +1130,18 @@ pub fn render_views_text(r: &ModelViewsReport) -> String {
         .as_deref()
         .map(|s| format!(" (scope: {s})"))
         .unwrap_or_default();
+    let local_note = if r.only_local { " [only-local]" } else { "" };
     lines.push(format!(
-        "Views for {}{scope} | scanned {} modules | {} base view(s)",
+        "Views for {}{scope}{local_note} | scanned {} modules | {} base view(s)",
         r.model, r.modules_scanned, r.base_views_count
     ));
     for (vtype, entries) in &r.by_type {
         lines.push(format!("\n[{vtype}] ({})", entries.len()));
         for e in entries {
+            let local_tag = if e.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  * {} [p={}] ({}:{})",
-                e.xmlid, e.priority, e.file, e.line
+                "  * {} [p={}]{local_tag} ({}:{})",
+                e.xmlid, e.priority, e.path, e.line
             ));
             for ext in &e.extensions {
                 render_tree_node(ext, 2, &mut lines);
@@ -1082,11 +1154,12 @@ pub fn render_views_text(r: &ModelViewsReport) -> String {
             r.orphan_extensions.len()
         ));
         for o in &r.orphan_extensions {
+            let local_tag = if o.is_local { " [local]" } else { "" };
             lines.push(format!(
-                "  - {} -> {} ({}:{})",
+                "  - {}{local_tag} -> {} ({}:{})",
                 o.xmlid,
                 o.inherit_id.as_deref().unwrap_or("?"),
-                o.file,
+                o.path,
                 o.line
             ));
         }
@@ -1113,7 +1186,7 @@ pub fn render_verify_refs_text(r: &VerifyRefsReport) -> String {
         for f in &r.missing_refs {
             lines.push(format!(
                 "  - [{}] {} ({}:{}) — {}",
-                f.kind, f.ref_value, f.file, f.line, f.detail
+                f.kind, f.ref_value, f.path, f.line, f.detail
             ));
         }
     }
@@ -1122,7 +1195,7 @@ pub fn render_verify_refs_text(r: &VerifyRefsReport) -> String {
         for f in &r.undeclared_dependencies {
             lines.push(format!(
                 "  - {} ({}:{}) — {}",
-                f.ref_value, f.file, f.line, f.detail
+                f.ref_value, f.path, f.line, f.detail
             ));
         }
     }
