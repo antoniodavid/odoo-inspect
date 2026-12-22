@@ -479,6 +479,121 @@ fn qualify(module: &str, raw: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct MethodOverride {
+    pub module: String,
+    pub file: String,
+    pub line: usize,
+    pub class_name: String,
+    pub kind: String,
+    pub params: String,
+    pub decorators: Vec<String>,
+    pub calls_super: bool,
+    pub breaks_super_chain: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MethodReport {
+    pub model: String,
+    pub method: String,
+    pub scope_module: Option<String>,
+    pub modules_scanned: usize,
+    pub overrides_count: usize,
+    pub breaks_super_count: usize,
+    pub overrides: Vec<MethodOverride>,
+}
+
+pub fn inspect_method(
+    graph: &ModuleGraph,
+    target: &str,
+    scope_module: Option<&str>,
+) -> Result<MethodReport, String> {
+    let (model, method) = split_model_symbol(target, "method")?;
+    let model_report = inspect_model(
+        graph,
+        &ModelQuery {
+            model,
+            scope_module,
+            limit: usize::MAX,
+            include_tests: false,
+        },
+    )?;
+
+    let mut overrides = Vec::new();
+    for c in &model_report.contributions {
+        for m in &c.methods {
+            if m.name == method {
+                overrides.push(MethodOverride {
+                    module: c.module.clone(),
+                    file: c.file.clone(),
+                    line: m.line,
+                    class_name: c.class_name.clone(),
+                    kind: c.kind.clone(),
+                    params: m.params.clone(),
+                    decorators: m.decorators.clone(),
+                    calls_super: m.calls_super,
+                    breaks_super_chain: false,
+                });
+            }
+        }
+    }
+
+    let mut breaks_super_count = 0usize;
+    for (idx, ov) in overrides.iter_mut().enumerate() {
+        if idx > 0 && !ov.calls_super {
+            ov.breaks_super_chain = true;
+            breaks_super_count += 1;
+        }
+    }
+
+    Ok(MethodReport {
+        model: model.to_string(),
+        method: method.to_string(),
+        scope_module: scope_module.map(String::from),
+        modules_scanned: model_report.modules_scanned,
+        overrides_count: overrides.len(),
+        breaks_super_count,
+        overrides,
+    })
+}
+
+pub fn render_method_text(r: &MethodReport) -> String {
+    let mut lines = Vec::new();
+    let scope = r
+        .scope_module
+        .as_deref()
+        .map(|s| format!(" (scope: {s})"))
+        .unwrap_or_default();
+    lines.push(format!(
+        "Method: {}.{}{} | scanned {} modules | {} override(s) | {} chain break(s)",
+        r.model, r.method, scope, r.modules_scanned, r.overrides_count, r.breaks_super_count
+    ));
+    for (idx, ov) in r.overrides.iter().enumerate() {
+        let super_tag = if idx == 0 && !ov.calls_super {
+            "base"
+        } else if ov.calls_super {
+            "calls super()"
+        } else {
+            "BREAKS super() CHAIN"
+        };
+        let decs = if ov.decorators.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", ov.decorators.join(" "))
+        };
+        lines.push(format!(
+            "  {}. [{}] def {}{} ({}:{}) — {super_tag}{decs}",
+            idx + 1,
+            ov.module,
+            r.method,
+            ov.params,
+            ov.file,
+            ov.line
+        ));
+    }
+    lines.join("\n")
+}
+
 pub fn render_field_text(r: &FieldReport) -> String {
     let mut lines = Vec::new();
     let scope = r

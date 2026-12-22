@@ -1,7 +1,7 @@
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
-use crate::symbol_cmd::{inspect_field, render_field_text};
+use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use crate::xml_index::{
     inspect_xml_chain, render_verify_refs_text, render_xml_text, verify_refs,
@@ -90,6 +90,14 @@ pub enum Commands {
         #[arg(long)]
         module: Option<String>,
     },
+    /// Trace a method's topological override chain and super() calls
+    Method {
+        /// Target method formatted as <model>.<method>
+        target: String,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -164,6 +172,15 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_field_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Method { target, module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_method(&graph, &target, module.as_deref())?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_method_text(&report)),
             }
             Ok(0)
         }

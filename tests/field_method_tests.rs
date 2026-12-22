@@ -1,5 +1,5 @@
 use odoo_inspect::graph::ModuleGraph;
-use odoo_inspect::symbol_cmd::inspect_field;
+use odoo_inspect::symbol_cmd::{inspect_field, inspect_method};
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
 use std::fs;
 use std::path::Path;
@@ -110,4 +110,46 @@ class DemoItemExt(models.Model):
     assert!(report.view_usages_count >= 2);
     assert!(report.view_usages.iter().any(|u| u.xmlid == "mod_a.demo_item_form"));
     assert!(report.view_usages.iter().any(|u| u.xmlid == "mod_b.demo_item_form_ext"));
+}
+
+#[test]
+fn traces_method_override_chain_and_detects_missing_super() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(&root.join("m1/__manifest__.py"), "{'name': 'M1', 'depends': ['base']}");
+    write_file(
+        &root.join("m1/models/order.py"),
+        "from odoo import models\nclass Order(models.Model):\n    _name = 'demo.order'\n    def action_confirm(self):\n        return True\n",
+    );
+    write_file(&root.join("m2/__manifest__.py"), "{'name': 'M2', 'depends': ['m1']}");
+    write_file(
+        &root.join("m2/models/order.py"),
+        "from odoo import models\nclass Order(models.Model):\n    _inherit = 'demo.order'\n    def action_confirm(self):\n        return super().action_confirm()\n",
+    );
+    write_file(&root.join("m3/__manifest__.py"), "{'name': 'M3', 'depends': ['m2']}");
+    write_file(
+        &root.join("m3/models/order.py"),
+        "from odoo import models\nclass Order(models.Model):\n    _inherit = 'demo.order'\n    def action_confirm(self):\n        return False\n",
+    );
+
+    let ws = resolve_workspace(&WorkspaceOptions {
+        root: root.to_path_buf(),
+        config: None,
+        addons_path: vec![root.to_path_buf()],
+        odoo_src: None,
+    })
+    .unwrap();
+    let graph = ModuleGraph::build(&ws);
+    let report = inspect_method(&graph, "demo.order.action_confirm", Some("m1")).unwrap();
+
+    assert_eq!(report.overrides_count, 3);
+    assert_eq!(report.breaks_super_count, 1);
+    assert!(!report.overrides[0].calls_super);
+    assert!(!report.overrides[0].breaks_super_chain);
+    assert!(report.overrides[1].calls_super);
+    assert!(!report.overrides[1].breaks_super_chain);
+    assert!(!report.overrides[2].calls_super);
+    assert!(report.overrides[2].breaks_super_chain);
 }
