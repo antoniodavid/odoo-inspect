@@ -21,6 +21,7 @@ pub struct XmlDef {
     pub kind: String,
     pub model: Option<String>,
     pub target_model: Option<String>,
+    pub view_type: Option<String>,
     pub inherit_id: Option<String>,
     pub priority: i32,
     pub mode: Option<String>,
@@ -28,6 +29,27 @@ pub struct XmlDef {
     pub line: usize,
     pub xpaths: Vec<XpathOp>,
     pub t_calls: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ModelViewEntry {
+    pub xmlid: String,
+    pub module: String,
+    pub priority: i32,
+    pub mode: Option<String>,
+    pub file: String,
+    pub line: usize,
+    pub extensions: Vec<XmlTreeNode>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ModelViewsReport {
+    pub model: String,
+    pub scope_module: Option<String>,
+    pub modules_scanned: usize,
+    pub base_views_count: usize,
+    pub by_type: BTreeMap<String, Vec<ModelViewEntry>>,
+    pub orphan_extensions: Vec<XmlDef>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -211,6 +233,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                         let mut inherit_id = None;
                         let mut priority = 16;
                         let mut target_model = None;
+                        let mut view_type = None;
                         let mut mode = None;
                         let mut xpaths = Vec::new();
                         let mut t_calls = Vec::new();
@@ -259,6 +282,12 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                                         }
                                     }
                                     "arch" => {
+                                        if rec_model == "ir.ui.view" {
+                                            view_type = child
+                                                .children()
+                                                .find(|c| c.is_element())
+                                                .map(|el| el.tag_name().name().to_string());
+                                        }
                                         collect_xpaths_and_tcalls(
                                             child,
                                             &doc,
@@ -286,6 +315,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                                 Some(rec_model.to_string())
                             },
                             target_model,
+                            view_type,
                             inherit_id,
                             priority,
                             mode,
@@ -325,6 +355,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                             kind: "template".to_string(),
                             model: Some("ir.ui.view".to_string()),
                             target_model: None,
+                            view_type: Some("qweb".to_string()),
                             inherit_id,
                             priority,
                             mode: node.attribute("mode").map(String::from),
@@ -829,6 +860,168 @@ fn render_tree_node(node: &XmlTreeNode, depth: usize, lines: &mut Vec<String>) {
     for ch in &node.children {
         render_tree_node(ch, depth + 1, lines);
     }
+}
+
+pub fn inspect_model_views(
+    graph: &ModuleGraph,
+    model: &str,
+    scope_module: Option<&str>,
+) -> Result<ModelViewsReport, String> {
+    let module_names: Vec<String> = if let Some(scope) = scope_module {
+        graph
+            .deps_report(scope)?
+            .search_universe
+            .into_iter()
+            .map(|m| m.name)
+            .collect()
+    } else {
+        graph.load_order.clone()
+    };
+
+    let scans: Vec<ModuleXmlScan> = module_names
+        .par_iter()
+        .filter_map(|name| {
+            let info = graph.modules.get(name)?;
+            Some(scan_module_xml(
+                &info.name,
+                &info.path,
+                &info.manifest.data,
+                &info.manifest.demo,
+            ))
+        })
+        .collect();
+
+    let mut by_xmlid: BTreeMap<String, XmlDef> = BTreeMap::new();
+    let mut children_map: BTreeMap<String, Vec<XmlDef>> = BTreeMap::new();
+    for scan in scans {
+        for def in scan.defs {
+            if let Some(ref parent) = def.inherit_id {
+                children_map
+                    .entry(parent.clone())
+                    .or_default()
+                    .push(def.clone());
+            }
+            by_xmlid.entry(def.xmlid.clone()).or_insert(def);
+        }
+    }
+
+    let mut base_views: Vec<XmlDef> = by_xmlid
+        .values()
+        .filter(|d| {
+            d.kind == "view"
+                && d.target_model.as_deref() == Some(model)
+                && (d.inherit_id.is_none() || d.mode.as_deref() == Some("primary"))
+        })
+        .cloned()
+        .collect();
+
+    base_views.sort_by_key(|d| {
+        (
+            graph
+                .order_index
+                .get(&d.module)
+                .copied()
+                .unwrap_or(usize::MAX),
+            d.priority,
+            d.file.clone(),
+            d.line,
+        )
+    });
+
+    let mut by_type: BTreeMap<String, Vec<ModelViewEntry>> = BTreeMap::new();
+    let mut covered_ids: BTreeSet<String> = BTreeSet::new();
+    for bv in &base_views {
+        covered_ids.insert(bv.xmlid.clone());
+        let mut seen = BTreeSet::new();
+        seen.insert(bv.xmlid.clone());
+        let extensions = build_descendant_tree(&bv.xmlid, &children_map, graph, &mut seen);
+        covered_ids.extend(seen);
+        let vtype = bv
+            .view_type
+            .clone()
+            .unwrap_or_else(|| "unknown".to_string());
+        by_type.entry(vtype).or_default().push(ModelViewEntry {
+            xmlid: bv.xmlid.clone(),
+            module: bv.module.clone(),
+            priority: bv.priority,
+            mode: bv.mode.clone(),
+            file: bv.file.clone(),
+            line: bv.line,
+            extensions,
+        });
+    }
+
+    let mut orphan_extensions: Vec<XmlDef> = by_xmlid
+        .values()
+        .filter(|d| {
+            d.kind == "view"
+                && d.target_model.as_deref() == Some(model)
+                && !covered_ids.contains(&d.xmlid)
+        })
+        .cloned()
+        .collect();
+    orphan_extensions.sort_by_key(|d| {
+        (
+            graph
+                .order_index
+                .get(&d.module)
+                .copied()
+                .unwrap_or(usize::MAX),
+            d.priority,
+            d.file.clone(),
+            d.line,
+        )
+    });
+
+    Ok(ModelViewsReport {
+        model: model.to_string(),
+        scope_module: scope_module.map(String::from),
+        modules_scanned: module_names.len(),
+        base_views_count: base_views.len(),
+        by_type,
+        orphan_extensions,
+    })
+}
+
+pub fn render_views_text(r: &ModelViewsReport) -> String {
+    let mut lines = Vec::new();
+    let scope = r
+        .scope_module
+        .as_deref()
+        .map(|s| format!(" (scope: {s})"))
+        .unwrap_or_default();
+    lines.push(format!(
+        "Views for {}{scope} | scanned {} modules | {} base view(s)",
+        r.model, r.modules_scanned, r.base_views_count
+    ));
+    for (vtype, entries) in &r.by_type {
+        lines.push(format!("\n[{vtype}] ({})", entries.len()));
+        for e in entries {
+            lines.push(format!(
+                "  * {} [p={}] ({}:{})",
+                e.xmlid, e.priority, e.file, e.line
+            ));
+            for ext in &e.extensions {
+                render_tree_node(ext, 2, &mut lines);
+            }
+        }
+    }
+    if !r.orphan_extensions.is_empty() {
+        lines.push(format!(
+            "\nOrphan extensions ({}):",
+            r.orphan_extensions.len()
+        ));
+        for o in &r.orphan_extensions {
+            lines.push(format!(
+                "  - {} -> {} ({}:{})",
+                o.xmlid,
+                o.inherit_id.as_deref().unwrap_or("?"),
+                o.file,
+                o.line
+            ));
+        }
+    }
+    lines.join("\n")
 }
 
 pub fn render_verify_refs_text(r: &VerifyRefsReport) -> String {

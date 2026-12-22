@@ -4,7 +4,8 @@ use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
 use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use crate::xml_index::{
-    inspect_xml_chain, render_verify_refs_text, render_xml_text, verify_refs,
+    inspect_model_views, inspect_xml_chain, render_verify_refs_text, render_views_text,
+    render_xml_text, verify_refs,
 };
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
@@ -98,6 +99,14 @@ pub enum Commands {
         #[arg(long)]
         module: Option<String>,
     },
+    /// List all views for a model grouped by view type with full inheritance trees
+    Views {
+        /// Odoo model name (e.g. sale.order, stock.picking)
+        model: String,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -181,6 +190,15 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_method_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Views { model, module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_model_views(&graph, &model, module.as_deref())?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_views_text(&report)),
             }
             Ok(0)
         }

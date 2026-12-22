@@ -1,6 +1,6 @@
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
-use odoo_inspect::xml_index::{inspect_xml_chain, verify_refs};
+use odoo_inspect::xml_index::{inspect_model_views, inspect_xml_chain, verify_refs};
 use std::fs;
 use std::path::Path;
 use tempfile::tempdir;
@@ -134,4 +134,81 @@ fn verify_refs_distinguishes_missing_undeclared_and_dynamic_refs() {
     assert_eq!(report.undeclared_dependencies.len(), 1);
     assert_eq!(report.undeclared_dependencies[0].ref_value, "other_mod.other_tpl");
     assert_eq!(report.dynamic_refs.len(), 1);
+}
+
+#[test]
+fn groups_model_views_by_type_with_multilevel_extensions() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+
+    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("m_base/__manifest__.py"),
+        "{'name': 'M Base', 'depends': ['base'], 'data': ['views/v.xml']}",
+    );
+    write_file(
+        &root.join("m_base/views/v.xml"),
+        r#"<odoo>
+    <record id="item_form" model="ir.ui.view">
+        <field name="name">item.form</field>
+        <field name="model">demo.item</field>
+        <field name="arch" type="xml"><form><field name="name"/></form></field>
+    </record>
+    <record id="item_list" model="ir.ui.view">
+        <field name="name">item.list</field>
+        <field name="model">demo.item</field>
+        <field name="arch" type="xml"><list><field name="name"/></list></field>
+    </record>
+</odoo>"#,
+    );
+    write_file(
+        &root.join("m_ext1/__manifest__.py"),
+        "{'name': 'M Ext1', 'depends': ['m_base'], 'data': ['views/v.xml']}",
+    );
+    write_file(
+        &root.join("m_ext1/views/v.xml"),
+        r#"<odoo>
+    <record id="item_form_ext1" model="ir.ui.view">
+        <field name="name">item.form.ext1</field>
+        <field name="model">demo.item</field>
+        <field name="inherit_id" ref="m_base.item_form"/>
+        <field name="arch" type="xml"><xpath expr="//field[@name='name']" position="after"><field name="x"/></xpath></field>
+    </record>
+</odoo>"#,
+    );
+    write_file(
+        &root.join("m_ext2/__manifest__.py"),
+        "{'name': 'M Ext2', 'depends': ['m_ext1'], 'data': ['views/v.xml']}",
+    );
+    write_file(
+        &root.join("m_ext2/views/v.xml"),
+        r#"<odoo>
+    <record id="item_form_ext2" model="ir.ui.view">
+        <field name="name">item.form.ext2</field>
+        <field name="model">demo.item</field>
+        <field name="inherit_id" ref="m_ext1.item_form_ext1"/>
+        <field name="arch" type="xml"><xpath expr="//field[@name='x']" position="after"><field name="y"/></xpath></field>
+    </record>
+</odoo>"#,
+    );
+
+    let ws = resolve_workspace(&WorkspaceOptions {
+        root: root.to_path_buf(),
+        config: None,
+        addons_path: vec![root.to_path_buf()],
+        odoo_src: None,
+    })
+    .unwrap();
+    let graph = ModuleGraph::build(&ws);
+    let report = inspect_model_views(&graph, "demo.item", Some("m_base")).unwrap();
+
+    assert_eq!(report.base_views_count, 2);
+    assert_eq!(report.by_type["form"].len(), 1);
+    assert_eq!(report.by_type["list"].len(), 1);
+    assert_eq!(report.by_type["form"][0].extensions[0].xmlid, "m_ext1.item_form_ext1");
+    assert_eq!(
+        report.by_type["form"][0].extensions[0].children[0].xmlid,
+        "m_ext2.item_form_ext2"
+    );
+    assert!(report.orphan_extensions.is_empty());
 }
