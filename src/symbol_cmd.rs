@@ -1,0 +1,574 @@
+use crate::graph::ModuleGraph;
+use crate::model_cmd::{inspect_model, FieldInfo, ModelQuery};
+use rayon::prelude::*;
+use roxmltree::Document;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FieldOccurrence {
+    pub module: String,
+    pub file: String,
+    pub line: usize,
+    pub class_name: String,
+    pub kind: String,
+    pub info: FieldInfo,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReactiveMethod {
+    pub module: String,
+    pub file: String,
+    pub line: usize,
+    pub class_name: String,
+    pub name: String,
+    pub reasons: Vec<String>,
+    pub decorators: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FieldViewUsage {
+    pub module: String,
+    pub xmlid: String,
+    pub file: String,
+    pub line: usize,
+    pub usage: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FieldReport {
+    pub model: String,
+    pub field: String,
+    pub scope_module: Option<String>,
+    pub modules_scanned: usize,
+    pub definitions: Vec<FieldOccurrence>,
+    pub reactive_methods: Vec<ReactiveMethod>,
+    pub view_usages_count: usize,
+    pub view_usages: Vec<FieldViewUsage>,
+    pub view_usages_truncated: bool,
+}
+
+const VIEW_USAGE_LIMIT: usize = 60;
+
+pub fn split_model_symbol<'a>(target: &'a str, label: &str) -> Result<(&'a str, &'a str), String> {
+    let Some((model, sym)) = target.rsplit_once('.') else {
+        return Err(format!(
+            "'{target}' must be formatted as <model>.<{label}> (e.g. stock.move.subtotal)"
+        ));
+    };
+    if model.is_empty() || sym.is_empty() {
+        return Err(format!("'{target}' must be formatted as <model>.<{label}>"));
+    }
+    Ok((model, sym))
+}
+
+pub fn inspect_field(
+    graph: &ModuleGraph,
+    target: &str,
+    scope_module: Option<&str>,
+) -> Result<FieldReport, String> {
+    let (model, field) = split_model_symbol(target, "field")?;
+    let model_report = inspect_model(
+        graph,
+        &ModelQuery {
+            model,
+            scope_module,
+            limit: usize::MAX,
+            include_tests: false,
+        },
+    )?;
+
+    let mut definitions = Vec::new();
+    let mut linked_methods: BTreeSet<String> = BTreeSet::new();
+
+    for c in &model_report.contributions {
+        for f in &c.fields {
+            if f.name == field {
+                if let Some(ref m) = f.compute {
+                    linked_methods.insert(m.clone());
+                }
+                if let Some(ref m) = f.inverse {
+                    linked_methods.insert(m.clone());
+                }
+                if let Some(ref m) = f.search {
+                    linked_methods.insert(m.clone());
+                }
+                definitions.push(FieldOccurrence {
+                    module: c.module.clone(),
+                    file: c.file.clone(),
+                    line: f.line,
+                    class_name: c.class_name.clone(),
+                    kind: c.kind.clone(),
+                    info: f.clone(),
+                });
+            }
+        }
+    }
+
+    let mut reactive_methods = Vec::new();
+    for c in &model_report.contributions {
+        for m in &c.methods {
+            let mut reasons = Vec::new();
+            if linked_methods.contains(&m.name) {
+                reasons.push("linked_callback".to_string());
+            }
+            for dep in &m.decorator_targets {
+                if dep_references_field(dep, field) {
+                    reasons.push(format!("decorator({dep})"));
+                }
+            }
+            if !reasons.is_empty() {
+                reasons.sort();
+                reasons.dedup();
+                reactive_methods.push(ReactiveMethod {
+                    module: c.module.clone(),
+                    file: c.file.clone(),
+                    line: m.line,
+                    class_name: c.class_name.clone(),
+                    name: m.name.clone(),
+                    reasons,
+                    decorators: m.decorators.clone(),
+                });
+            }
+        }
+    }
+
+    let module_names: Vec<String> = if let Some(scope) = scope_module {
+        graph
+            .deps_report(scope)?
+            .search_universe
+            .into_iter()
+            .map(|m| m.name)
+            .collect()
+    } else {
+        graph.load_order.clone()
+    };
+
+    let mut view_usages = scan_field_view_usages(graph, &module_names, model, field);
+    view_usages.sort_by_key(|u| {
+        (
+            graph.order_index.get(&u.module).copied().unwrap_or(usize::MAX),
+            u.file.clone(),
+            u.line,
+        )
+    });
+    let view_usages_count = view_usages.len();
+    let view_usages_truncated = view_usages_count > VIEW_USAGE_LIMIT;
+    if view_usages_truncated {
+        view_usages.truncate(VIEW_USAGE_LIMIT);
+    }
+
+    Ok(FieldReport {
+        model: model.to_string(),
+        field: field.to_string(),
+        scope_module: scope_module.map(String::from),
+        modules_scanned: model_report.modules_scanned,
+        definitions,
+        reactive_methods,
+        view_usages_count,
+        view_usages,
+        view_usages_truncated,
+    })
+}
+
+fn dep_references_field(dep: &str, field: &str) -> bool {
+    dep == field || dep.split('.').any(|seg| seg == field)
+}
+
+struct ViewEntry {
+    module: String,
+    xmlid: String,
+    file: String,
+    target_model: Option<String>,
+    inherit_id: Option<String>,
+    kind: String,
+    usages: Vec<(usize, String)>,
+}
+
+fn scan_field_view_usages(
+    graph: &ModuleGraph,
+    module_names: &[String],
+    target_model: &str,
+    field: &str,
+) -> Vec<FieldViewUsage> {
+    let entries: Vec<ViewEntry> = module_names
+        .par_iter()
+        .flat_map(|mod_name| {
+            let Some(info) = graph.modules.get(mod_name) else {
+                return Vec::new();
+            };
+            let mut local = Vec::new();
+            for rel in info.manifest.data.iter().chain(info.manifest.demo.iter()) {
+                if !rel.ends_with(".xml") {
+                    continue;
+                }
+                let full = info.path.join(rel);
+                if !full.is_file() {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&full) else {
+                    continue;
+                };
+                if !text.contains(field) {
+                    continue;
+                }
+                let Ok(doc) = Document::parse(&text) else {
+                    continue;
+                };
+                local.extend(extract_view_field_usages(mod_name, rel, &doc, field));
+            }
+            local
+        })
+        .collect();
+
+    // Build view->model lookup so inherited views without explicit <field name="model"> resolve cleanly
+    let mut model_map: BTreeMap<String, String> = BTreeMap::new();
+    let mut parent_map: BTreeMap<String, String> = BTreeMap::new();
+    for e in &entries {
+        if let Some(ref m) = e.target_model {
+            model_map.insert(e.xmlid.clone(), m.clone());
+        }
+        if let Some(ref p) = e.inherit_id {
+            parent_map.insert(e.xmlid.clone(), p.clone());
+        }
+    }
+
+    // Also resolve target models for any ancestor views that didn't mention `field`
+    let missing_ancestors: BTreeSet<String> = entries
+        .iter()
+        .filter(|e| e.kind == "view" && e.target_model.is_none())
+        .filter_map(|e| e.inherit_id.clone())
+        .filter(|id| !model_map.contains_key(id))
+        .collect();
+    if !missing_ancestors.is_empty() {
+        for (mod_name, xmlid, tm, inh) in scan_view_headers(graph, module_names) {
+            let _ = mod_name;
+            if let Some(m) = tm {
+                model_map.entry(xmlid.clone()).or_insert(m);
+            }
+            if let Some(p) = inh {
+                parent_map.entry(xmlid).or_insert(p);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for e in entries {
+        let resolved_model = resolve_view_model(&e.xmlid, &model_map, &parent_map);
+        let include = if e.kind == "view" {
+            resolved_model.as_deref() == Some(target_model)
+        } else {
+            // QWeb templates do not carry a model field; keep only explicit dotted/field references
+            e.usages.iter().any(|(_, u)| u.starts_with("t-") || u.contains(&format!(".{field}")))
+        };
+        if !include {
+            continue;
+        }
+        for (line, usage) in e.usages {
+            out.push(FieldViewUsage {
+                module: e.module.clone(),
+                xmlid: e.xmlid.clone(),
+                file: e.file.clone(),
+                line,
+                usage,
+            });
+        }
+    }
+    out
+}
+
+fn resolve_view_model(
+    xmlid: &str,
+    model_map: &BTreeMap<String, String>,
+    parent_map: &BTreeMap<String, String>,
+) -> Option<String> {
+    let mut cur = xmlid;
+    let mut seen = BTreeSet::new();
+    while seen.insert(cur.to_string()) {
+        if let Some(m) = model_map.get(cur) {
+            return Some(m.clone());
+        }
+        cur = parent_map.get(cur)?.as_str();
+    }
+    None
+}
+
+fn scan_view_headers(
+    graph: &ModuleGraph,
+    module_names: &[String],
+) -> Vec<(String, String, Option<String>, Option<String>)> {
+    module_names
+        .par_iter()
+        .flat_map(|mod_name| {
+            let Some(info) = graph.modules.get(mod_name) else {
+                return Vec::new();
+            };
+            let mut headers = Vec::new();
+            for rel in info.manifest.data.iter().chain(info.manifest.demo.iter()) {
+                if !rel.ends_with(".xml") {
+                    continue;
+                }
+                let full = info.path.join(rel);
+                let Ok(text) = fs::read_to_string(&full) else {
+                    continue;
+                };
+                if !text.contains("ir.ui.view") {
+                    continue;
+                }
+                let Ok(doc) = Document::parse(&text) else {
+                    continue;
+                };
+                for rec in doc.descendants().filter(|n| n.is_element() && n.tag_name().name() == "record") {
+                    if rec.attribute("model") != Some("ir.ui.view") {
+                        continue;
+                    }
+                    let Some(id) = rec.attribute("id").map(str::trim).filter(|s| !s.is_empty()) else {
+                        continue;
+                    };
+                    let xmlid = qualify(mod_name, id);
+                    let mut tm = None;
+                    let mut inh = None;
+                    for ch in rec.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                        match ch.attribute("name") {
+                            Some("model") => tm = ch.text().map(|t| t.trim().to_string()).filter(|s| !s.is_empty()),
+                            Some("inherit_id") => inh = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                            _ => {}
+                        }
+                    }
+                    headers.push((mod_name.clone(), xmlid, tm, inh));
+                }
+            }
+            headers
+        })
+        .collect()
+}
+
+fn extract_view_field_usages(
+    mod_name: &str,
+    rel_file: &str,
+    doc: &Document<'_>,
+    field: &str,
+) -> Vec<ViewEntry> {
+    let mut results = Vec::new();
+    for node in doc.descendants().filter(|n| n.is_element()) {
+        let tag = node.tag_name().name();
+        if tag == "record" && node.attribute("model") == Some("ir.ui.view") {
+            let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let xmlid = qualify(mod_name, id);
+            let mut target_model = None;
+            let mut inherit_id = None;
+            let mut usages = Vec::new();
+
+            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                match ch.attribute("name") {
+                    Some("model") => {
+                        target_model = ch
+                            .text()
+                            .map(|t| t.trim().to_string())
+                            .filter(|s| !s.is_empty());
+                    }
+                    Some("inherit_id") => {
+                        inherit_id = ch.attribute("ref").map(|r| qualify(mod_name, r.trim()));
+                    }
+                    Some("arch") => {
+                        collect_arch_field_usages(ch, doc, field, &mut usages);
+                    }
+                    _ => {}
+                }
+            }
+            if !usages.is_empty() {
+                results.push(ViewEntry {
+                    module: mod_name.to_string(),
+                    xmlid,
+                    file: rel_file.to_string(),
+                    target_model,
+                    inherit_id,
+                    kind: "view".to_string(),
+                    usages,
+                });
+            }
+        } else if tag == "template" {
+            let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let xmlid = qualify(mod_name, id);
+            let inherit_id = node
+                .attribute("inherit_id")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|r| qualify(mod_name, r));
+            let mut usages = Vec::new();
+            collect_arch_field_usages(node, doc, field, &mut usages);
+            if !usages.is_empty() {
+                results.push(ViewEntry {
+                    module: mod_name.to_string(),
+                    xmlid,
+                    file: rel_file.to_string(),
+                    target_model: None,
+                    inherit_id,
+                    kind: "template".to_string(),
+                    usages,
+                });
+            }
+        }
+    }
+    results
+}
+
+fn collect_arch_field_usages(
+    root: roxmltree::Node<'_, '_>,
+    doc: &Document<'_>,
+    field: &str,
+    out: &mut Vec<(usize, String)>,
+) {
+    for el in root.descendants().filter(|n| n.is_element() && n != &root) {
+        let tag = el.tag_name().name();
+        let line = doc.text_pos_at(el.range().start).row as usize;
+        if tag == "field" && el.attribute("name") == Some(field) {
+            out.push((line, format!("<field name=\"{field}\">")));
+            continue;
+        }
+        for attr in el.attributes() {
+            let aname = attr.name();
+            let aval = attr.value();
+            if matches!(
+                aname,
+                "invisible" | "readonly" | "required" | "domain" | "t-field" | "t-esc" | "t-out" | "expr"
+            ) && contains_field_ident(aval, field)
+            {
+                let snippet = if aval.len() > 80 {
+                    format!("{}...", &aval[..80])
+                } else {
+                    aval.to_string()
+                };
+                out.push((line, format!("{aname}=\"{snippet}\"")));
+            }
+        }
+    }
+}
+
+fn contains_field_ident(expr: &str, field: &str) -> bool {
+    let bytes = expr.as_bytes();
+    let fbytes = field.as_bytes();
+    if fbytes.is_empty() || bytes.len() < fbytes.len() {
+        return false;
+    }
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut start = 0;
+    while let Some(pos) = expr[start..].find(field) {
+        let abs = start + pos;
+        let before_ok = abs == 0 || !is_ident(bytes[abs - 1]);
+        let after_pos = abs + fbytes.len();
+        let after_ok = after_pos >= bytes.len() || !is_ident(bytes[after_pos]);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
+}
+
+fn qualify(module: &str, raw: &str) -> String {
+    if raw.contains('.') {
+        raw.to_string()
+    } else {
+        format!("{module}.{raw}")
+    }
+}
+
+pub fn render_field_text(r: &FieldReport) -> String {
+    let mut lines = Vec::new();
+    let scope = r
+        .scope_module
+        .as_deref()
+        .map(|s| format!(" (scope: {s})"))
+        .unwrap_or_default();
+    lines.push(format!(
+        "Field: {}.{}{} | scanned {} modules",
+        r.model, r.field, scope, r.modules_scanned
+    ));
+
+    lines.push(format!("Definitions / overrides ({}):", r.definitions.len()));
+    for d in &r.definitions {
+        let mut attrs = Vec::new();
+        if let Some(ref cm) = d.info.comodel_name {
+            attrs.push(format!("->{cm}"));
+        }
+        if let Some(ref comp) = d.info.compute {
+            attrs.push(format!("compute={comp}"));
+        }
+        if let Some(ref inv) = d.info.inverse {
+            attrs.push(format!("inverse={inv}"));
+        }
+        if let Some(ref sr) = d.info.search {
+            attrs.push(format!("search={sr}"));
+        }
+        if let Some(ref rel) = d.info.related {
+            attrs.push(format!("related={rel}"));
+        }
+        if let Some(s) = d.info.store {
+            attrs.push(format!("store={s}"));
+        }
+        if let Some(req) = d.info.required {
+            attrs.push(format!("required={req}"));
+        }
+        if let Some(ro) = d.info.readonly {
+            attrs.push(format!("readonly={ro}"));
+        }
+        if let Some(ref g) = d.info.groups {
+            attrs.push(format!("groups={g}"));
+        }
+        if d.info.selection_add {
+            attrs.push("selection_add".to_string());
+        }
+        if let Some(tr) = d.info.tracking {
+            attrs.push(format!("tracking={tr}"));
+        }
+        lines.push(format!(
+            "  - [{}] {} {} ({}:{}) {}",
+            d.module,
+            d.kind,
+            d.info.field_type,
+            d.file,
+            d.line,
+            attrs.join(" ")
+        ));
+    }
+
+    if !r.reactive_methods.is_empty() {
+        lines.push(format!("Reactive methods ({}):", r.reactive_methods.len()));
+        for m in &r.reactive_methods {
+            lines.push(format!(
+                "  - [{}] def {} ({}:{}) [{}]",
+                m.module,
+                m.name,
+                m.file,
+                m.line,
+                m.reasons.join(", ")
+            ));
+        }
+    }
+
+    if !r.view_usages.is_empty() {
+        lines.push(format!(
+            "View / template usages ({}{}):",
+            r.view_usages_count,
+            if r.view_usages_truncated {
+                ", truncated"
+            } else {
+                ""
+            }
+        ));
+        for u in &r.view_usages {
+            lines.push(format!(
+                "  - [{}] {} {} ({}:{})",
+                u.module, u.xmlid, u.usage, u.file, u.line
+            ));
+        }
+    }
+
+    lines.join("\n")
+}

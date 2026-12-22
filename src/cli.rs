@@ -1,6 +1,7 @@
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
+use crate::symbol_cmd::{inspect_field, render_field_text};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use crate::xml_index::{
     inspect_xml_chain, render_verify_refs_text, render_xml_text, verify_refs,
@@ -81,6 +82,14 @@ pub enum Commands {
         /// Target Odoo module technical name
         module: String,
     },
+    /// Trace a field's overrides, reactive decorators (@api.depends/constrains/onchange), and view usages
+    Field {
+        /// Target field formatted as <model>.<field>
+        target: String,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -148,6 +157,15 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                 OutputFormat::Text => println!("{}", render_verify_refs_text(&report)),
             }
             Ok(if report.ok { 0 } else { 1 })
+        }
+        Commands::Field { target, module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_field(&graph, &target, module.as_deref())?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_field_text(&report)),
+            }
+            Ok(0)
         }
     }
 }

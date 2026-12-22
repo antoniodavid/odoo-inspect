@@ -13,8 +13,15 @@ pub struct FieldInfo {
     pub field_type: String,
     pub comodel_name: Option<String>,
     pub compute: Option<String>,
+    pub inverse: Option<String>,
+    pub search: Option<String>,
     pub related: Option<String>,
     pub store: Option<bool>,
+    pub required: Option<bool>,
+    pub readonly: Option<bool>,
+    pub groups: Option<String>,
+    pub selection_add: bool,
+    pub tracking: Option<bool>,
     pub check_company: Option<bool>,
     pub line: usize,
 }
@@ -22,7 +29,10 @@ pub struct FieldInfo {
 #[derive(Debug, Clone, Serialize)]
 pub struct MethodInfo {
     pub name: String,
+    pub params: String,
     pub decorators: Vec<String>,
+    pub decorator_targets: Vec<String>,
+    pub calls_super: bool,
     pub line: usize,
 }
 
@@ -415,23 +425,25 @@ fn read_class_members(
     for child in body.named_children(&mut cursor) {
         match child.kind() {
             "function_definition" => {
-                if let Some(m) = parse_method(child, Vec::new(), src) {
+                if let Some(m) = parse_method(child, Vec::new(), Vec::new(), src) {
                     methods.push(m);
                 }
             }
             "decorated_definition" => {
                 let mut decs = Vec::new();
+                let mut dec_targets = Vec::new();
                 let mut dc = child.walk();
                 for sub in child.named_children(&mut dc) {
                     if sub.kind() == "decorator" {
                         if let Ok(t) = sub.utf8_text(src) {
                             decs.push(t.lines().next().unwrap_or(t).trim().to_string());
                         }
+                        dec_targets.extend(extract_decorator_targets(sub, src));
                     }
                 }
                 if let Some(def) = child.child_by_field_name("definition") {
                     if def.kind() == "function_definition" {
-                        if let Some(m) = parse_method(def, decs, src) {
+                        if let Some(m) = parse_method(def, decs, dec_targets, src) {
                             methods.push(m);
                         }
                     }
@@ -477,20 +489,107 @@ fn read_class_members(
     (fields, methods, constraints)
 }
 
-fn parse_method(def: Node<'_>, decorators: Vec<String>, src: &[u8]) -> Option<MethodInfo> {
+fn parse_method(
+    def: Node<'_>,
+    decorators: Vec<String>,
+    decorator_targets: Vec<String>,
+    src: &[u8],
+) -> Option<MethodInfo> {
     let name = def.child_by_field_name("name")?.utf8_text(src).ok()?.to_string();
+    let params = def
+        .child_by_field_name("parameters")
+        .and_then(|n| n.utf8_text(src).ok())
+        .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_else(|| "()".to_string());
+    let calls_super = def
+        .child_by_field_name("body")
+        .map(|b| body_calls_super(b, src))
+        .unwrap_or(false);
     Some(MethodInfo {
         name,
+        params,
         decorators,
+        decorator_targets,
+        calls_super,
         line: def.start_position().row + 1,
     })
+}
+
+fn extract_decorator_targets(decorator_node: Node<'_>, src: &[u8]) -> Vec<String> {
+    let mut targets = Vec::new();
+    let Some(call) = decorator_node.named_child(0) else {
+        return targets;
+    };
+    if call.kind() != "call" {
+        return targets;
+    }
+    let fn_text = call
+        .child_by_field_name("function")
+        .and_then(|n| n.utf8_text(src).ok())
+        .unwrap_or("");
+    if !matches!(
+        fn_text,
+        "api.depends" | "api.constrains" | "api.onchange" | "depends" | "constrains" | "onchange"
+    ) {
+        return targets;
+    }
+    if let Some(args) = call.child_by_field_name("arguments") {
+        let mut cursor = args.walk();
+        for arg in args.named_children(&mut cursor) {
+            if let Some(s) = extract_string_literal(arg, src) {
+                targets.push(s);
+            }
+        }
+    }
+    targets
+}
+
+fn body_calls_super(node: Node<'_>, src: &[u8]) -> bool {
+    if node.kind() == "call" {
+        if let Some(func) = node.child_by_field_name("function") {
+            if func.kind() == "identifier" && func.utf8_text(src).ok() == Some("super") {
+                return true;
+            }
+            if func.kind() == "attribute" {
+                if let Some(obj) = func.child_by_field_name("object") {
+                    if obj.kind() == "call" {
+                        if let Some(inner_fn) = obj.child_by_field_name("function") {
+                            if inner_fn.kind() == "identifier"
+                                && inner_fn.utf8_text(src).ok() == Some("super")
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Do not descend into nested class definitions (nested functions like helpers/lambdas are still inside the method)
+    if node.kind() == "class_definition" {
+        return false;
+    }
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        if body_calls_super(child, src) {
+            return true;
+        }
+    }
+    false
 }
 
 fn parse_field(name: &str, field_type: &str, call: Node<'_>, src: &[u8]) -> FieldInfo {
     let mut comodel_name = None;
     let mut compute = None;
+    let mut inverse = None;
+    let mut search = None;
     let mut related = None;
     let mut store = None;
+    let mut required = None;
+    let mut readonly = None;
+    let mut groups = None;
+    let mut selection_add = false;
+    let mut tracking = None;
     let mut check_company = None;
 
     let is_relational = matches!(field_type, "Many2one" | "One2many" | "Many2many");
@@ -509,8 +608,17 @@ fn parse_field(name: &str, field_type: &str, call: Node<'_>, src: &[u8]) -> Fiel
                 match k {
                     "comodel_name" => comodel_name = extract_string_literal(v, src),
                     "compute" => compute = extract_string_literal(v, src),
+                    "inverse" => inverse = extract_string_literal(v, src),
+                    "search" => search = extract_string_literal(v, src),
                     "related" => related = extract_string_literal(v, src),
                     "store" => store = extract_bool_literal(v),
+                    "required" => required = extract_bool_literal(v),
+                    "readonly" => readonly = extract_bool_literal(v),
+                    "groups" => groups = extract_string_literal(v, src),
+                    "selection_add" => selection_add = true,
+                    "tracking" => {
+                        tracking = extract_bool_literal(v).or(Some(true));
+                    }
                     "check_company" => check_company = extract_bool_literal(v),
                     _ => {}
                 }
@@ -528,8 +636,15 @@ fn parse_field(name: &str, field_type: &str, call: Node<'_>, src: &[u8]) -> Fiel
         field_type: field_type.to_string(),
         comodel_name,
         compute,
+        inverse,
+        search,
         related,
         store,
+        required,
+        readonly,
+        groups,
+        selection_add,
+        tracking,
         check_company,
         line: call.start_position().row + 1,
     }
