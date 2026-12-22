@@ -106,7 +106,12 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
     }
 
     let odoo_src = resolve_odoo_src(&opts.odoo_src, doodba_root.as_deref(), &addons_paths, &root);
-    if odoo_src.is_none() {
+    if let Some(ref src) = odoo_src {
+        let base_addons = src.join("odoo/addons");
+        if base_addons.is_dir() {
+            push_unique(&mut addons_paths, canonical_or_own(&base_addons));
+        }
+    } else {
         warnings.push("Odoo core source (odoo/release.py) not located".to_string());
     }
 

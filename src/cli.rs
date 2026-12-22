@@ -1,5 +1,6 @@
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
+use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
@@ -50,6 +51,20 @@ pub enum Commands {
         /// Target Odoo module technical name
         module: String,
     },
+    /// Trace _name/_inherit/_inherits chain, fields, methods, constraints, and ACLs for a model
+    Model {
+        /// Odoo model name (e.g. stock.move, sale.order)
+        model: String,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+        /// Maximum model contributions to return
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        /// Include files under tests/
+        #[arg(long)]
+        include_tests: bool,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -75,6 +90,28 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_deps_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Model {
+            model,
+            module,
+            limit,
+            include_tests,
+        } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_model(
+                &graph,
+                &ModelQuery {
+                    model: &model,
+                    scope_module: module.as_deref(),
+                    limit,
+                    include_tests,
+                },
+            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_model_text(&report)),
             }
             Ok(0)
         }

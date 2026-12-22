@@ -31,6 +31,6 @@ Fast, **100% static**, read-only Rust CLI that answers deterministic structural 
 
 - [x] Slice 1 — Repo, spec, `addons_path` resolver & `env`
 - [x] Slice 2 — `tree-sitter-python` `__manifest__.py` parser & `deps`
-- [ ] Slice 3 — Parallel Python AST (`rayon`) & `model`
+- [x] Slice 3 — Parallel Python AST (`rayon`) & `model`
 - [ ] Slice 4 — XML/QWeb (`roxmltree`) & `xml` + `verify-refs`
 - [ ] Slice 5 — Release binary polish, docs & optional ODF v2 integration
