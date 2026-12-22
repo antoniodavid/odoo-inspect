@@ -2,6 +2,9 @@ use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
+use crate::xml_index::{
+    inspect_xml_chain, render_verify_refs_text, render_xml_text, verify_refs,
+};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -65,6 +68,19 @@ pub enum Commands {
         #[arg(long)]
         include_tests: bool,
     },
+    /// Trace full view/QWeb template inheritance tree (ancestors, descendants, xpath, t-call)
+    Xml {
+        /// XML ID (module.xml_id, or xml_id with --module)
+        xmlid: String,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+    },
+    /// Verify ref, inherit_id, t-call, model, and ACL CSV references in a module (exit 1 on errors)
+    VerifyRefs {
+        /// Target Odoo module technical name
+        module: String,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -114,6 +130,24 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                 OutputFormat::Text => println!("{}", render_model_text(&report)),
             }
             Ok(0)
+        }
+        Commands::Xml { xmlid, module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_xml_chain(&graph, &xmlid, module.as_deref())?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_xml_text(&report)),
+            }
+            Ok(if report.found { 0 } else { 1 })
+        }
+        Commands::VerifyRefs { module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = verify_refs(&graph, &module)?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_verify_refs_text(&report)),
+            }
+            Ok(if report.ok { 0 } else { 1 })
         }
     }
 }
