@@ -1,0 +1,370 @@
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceOptions {
+    pub root: PathBuf,
+    pub config: Option<PathBuf>,
+    pub addons_path: Vec<PathBuf>,
+    pub odoo_src: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PathRemapping {
+    pub from: String,
+    pub to: PathBuf,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolvedWorkspace {
+    pub root: PathBuf,
+    pub odoo_src: Option<PathBuf>,
+    pub addons_paths: Vec<PathBuf>,
+    pub config_file: Option<PathBuf>,
+    pub addons_yaml: Option<PathBuf>,
+    pub remappings: Vec<PathRemapping>,
+    pub source_kind: String,
+    pub warnings: Vec<String>,
+}
+
+pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, String> {
+    let root = fs::canonicalize(&opts.root)
+        .map_err(|e| format!("cannot resolve root '{}': {e}", opts.root.display()))?;
+
+    let mut warnings = Vec::new();
+    let mut remappings = Vec::new();
+    let mut config_file = None;
+    let mut addons_yaml = None;
+    let mut addons_paths = Vec::new();
+    let doodba_root = find_doodba_root(&root);
+    let source_kind: String;
+
+    if !opts.addons_path.is_empty() {
+        source_kind = "explicit_flags".to_string();
+        for p in &opts.addons_path {
+            if p.is_dir() {
+                push_unique(&mut addons_paths, canonical_or_own(p));
+            } else {
+                warnings.push(format!("explicit addons path does not exist: {}", p.display()));
+            }
+        }
+    } else if let Some(cfg) = opts.config.clone().or_else(|| find_odoo_conf(&root)) {
+        if !cfg.is_file() {
+            return Err(format!("config file does not exist: {}", cfg.display()));
+        }
+        let cfg_abs = canonical_or_own(&cfg);
+        config_file = Some(cfg_abs.clone());
+        let raw_paths = parse_odoo_conf_addons_path(&cfg_abs)?;
+        if !raw_paths.is_empty() {
+            for raw in raw_paths {
+                let p = PathBuf::from(&raw);
+                if p.is_dir() {
+                    push_unique(&mut addons_paths, canonical_or_own(&p));
+                } else if let Some(remapped) = remap_doodba_container_path(&raw, doodba_root.as_deref()) {
+                    remappings.push(PathRemapping {
+                        from: raw,
+                        to: remapped.clone(),
+                        reason: "doodba_container_remap".to_string(),
+                    });
+                    push_unique(&mut addons_paths, remapped);
+                } else {
+                    warnings.push(format!("addons_path entry from {} not found on host: {raw}", cfg_abs.display()));
+                }
+            }
+        }
+        if !addons_paths.is_empty() {
+            source_kind = "odoo_conf".to_string();
+        } else {
+            source_kind = fill_doodba_or_fallback(
+                &root,
+                doodba_root.as_deref(),
+                &mut addons_paths,
+                &mut addons_yaml,
+                &mut warnings,
+            );
+        }
+    } else {
+        source_kind = fill_doodba_or_fallback(
+            &root,
+            doodba_root.as_deref(),
+            &mut addons_paths,
+            &mut addons_yaml,
+            &mut warnings,
+        );
+    }
+
+    if addons_yaml.is_none() {
+        if let Some(ref dr) = doodba_root {
+            let candidate = dr.join("odoo/custom/src/addons.yaml");
+            if candidate.is_file() {
+                addons_yaml = Some(candidate);
+            }
+        }
+    }
+
+    let odoo_src = resolve_odoo_src(&opts.odoo_src, doodba_root.as_deref(), &addons_paths, &root);
+    if odoo_src.is_none() {
+        warnings.push("Odoo core source (odoo/release.py) not located".to_string());
+    }
+
+    Ok(ResolvedWorkspace {
+        root,
+        odoo_src,
+        addons_paths,
+        config_file,
+        addons_yaml,
+        remappings,
+        source_kind,
+        warnings,
+    })
+}
+
+fn fill_doodba_or_fallback(
+    root: &Path,
+    doodba_root: Option<&Path>,
+    addons_paths: &mut Vec<PathBuf>,
+    addons_yaml: &mut Option<PathBuf>,
+    warnings: &mut Vec<String>,
+) -> String {
+    if let Some(dr) = doodba_root {
+        let auto_addons = dr.join("odoo/auto/addons");
+        if auto_addons.is_dir() {
+            push_unique(addons_paths, canonical_or_own(&auto_addons));
+            return "doodba_auto_addons".to_string();
+        }
+
+        let yaml_path = dr.join("odoo/custom/src/addons.yaml");
+        if yaml_path.is_file() {
+            *addons_yaml = Some(yaml_path.clone());
+            match parse_addons_yaml_repos(&yaml_path) {
+                Ok(repos) => {
+                    let src_root = dr.join("odoo/custom/src");
+                    for repo in repos {
+                        let repo_dir = src_root.join(&repo);
+                        if repo_dir.is_dir() {
+                            push_unique(addons_paths, canonical_or_own(&repo_dir));
+                        } else {
+                            warnings.push(format!("active repo '{repo}' from addons.yaml not found at {}", repo_dir.display()));
+                        }
+                    }
+                    for core_sub in ["odoo/addons", "odoo/odoo/addons"] {
+                        let core_dir = src_root.join(core_sub);
+                        if core_dir.is_dir() {
+                            push_unique(addons_paths, canonical_or_own(&core_dir));
+                        }
+                    }
+                    if !addons_paths.is_empty() {
+                        return "doodba_addons_yaml".to_string();
+                    }
+                }
+                Err(e) => warnings.push(format!("failed to parse {}: {e}", yaml_path.display())),
+            }
+        }
+    }
+
+    push_unique(addons_paths, root.to_path_buf());
+    if let Ok(entries) = fs::read_dir(root) {
+        let mut subdirs = Vec::new();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir()
+                && !p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .starts_with('.')
+                && has_child_manifest(&p)
+                && !p.join("__manifest__.py").is_file()
+            {
+                subdirs.push(canonical_or_own(&p));
+            }
+        }
+        subdirs.sort();
+        for sub in subdirs {
+            push_unique(addons_paths, sub);
+        }
+    }
+    "fallback_local".to_string()
+}
+
+fn has_child_manifest(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .any(|e| e.path().is_dir() && e.path().join("__manifest__.py").is_file())
+}
+
+fn find_doodba_root(start: &Path) -> Option<PathBuf> {
+    let mut cur = Some(start);
+    for _ in 0..8 {
+        let dir = cur?;
+        let has_auto = dir.join("odoo/auto/odoo.conf").is_file() || dir.join("odoo/auto/addons").is_dir();
+        let has_yaml = dir.join("odoo/custom/src/addons.yaml").is_file();
+        if has_auto || has_yaml {
+            return Some(dir.to_path_buf());
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
+fn find_odoo_conf(start: &Path) -> Option<PathBuf> {
+    let mut cur = Some(start);
+    for _ in 0..6 {
+        let dir = cur?;
+        for rel in ["odoo.conf", "odoo/auto/odoo.conf", "config/odoo.conf"] {
+            let candidate = dir.join(rel);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
+pub fn parse_odoo_conf_addons_path(conf_path: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(conf_path)
+        .map_err(|e| format!("failed to read {}: {e}", conf_path.display()))?;
+    let mut in_options = false;
+    let mut paths = Vec::new();
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_options = trimmed[1..trimmed.len() - 1].trim().eq_ignore_ascii_case("options");
+            continue;
+        }
+        if !in_options {
+            continue;
+        }
+        if let Some((key, val)) = trimmed.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("addons_path") {
+                for item in val.split(',') {
+                    let p = item.trim();
+                    if !p.is_empty() {
+                        paths.push(p.to_string());
+                    }
+                }
+            }
+        }
+    }
+    Ok(paths)
+}
+
+fn remap_doodba_container_path(raw: &str, doodba_root: Option<&Path>) -> Option<PathBuf> {
+    let dr = doodba_root?;
+    let rest = raw.strip_prefix("/opt/odoo/")?;
+    let candidate = dr.join("odoo").join(rest);
+    if candidate.is_dir() {
+        Some(canonical_or_own(&candidate))
+    } else {
+        None
+    }
+}
+
+pub fn parse_addons_yaml_repos(yaml_path: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(yaml_path)
+        .map_err(|e| format!("failed to read {}: {e}", yaml_path.display()))?;
+    let mut repos = BTreeSet::new();
+    for line in text.lines() {
+        if line.starts_with(' ') || line.starts_with('\t') {
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((key, _)) = trimmed.split_once(':') {
+            let repo = key.trim().trim_matches('"').trim_matches('\'');
+            if !repo.is_empty() {
+                repos.insert(repo.to_string());
+            }
+        }
+    }
+    Ok(repos.into_iter().collect())
+}
+
+fn resolve_odoo_src(
+    explicit: &Option<PathBuf>,
+    doodba_root: Option<&Path>,
+    addons_paths: &[PathBuf],
+    root: &Path,
+) -> Option<PathBuf> {
+    if let Some(p) = explicit {
+        if p.join("odoo/release.py").is_file() {
+            return Some(canonical_or_own(p));
+        }
+        if p.join("release.py").is_file() {
+            return p.parent().map(canonical_or_own);
+        }
+    }
+
+    if let Some(dr) = doodba_root {
+        let core = dr.join("odoo/custom/src/odoo");
+        if core.join("odoo/release.py").is_file() {
+            return Some(canonical_or_own(&core));
+        }
+    }
+
+    for ap in addons_paths {
+        // Resolve symlink inside auto/addons if needed
+        if let Ok(entries) = fs::read_dir(ap) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                if name == "base" || name == "web" {
+                    if let Ok(target) = fs::canonicalize(entry.path()) {
+                        let mut cur = target.parent();
+                        for _ in 0..4 {
+                            if let Some(dir) = cur {
+                                if dir.join("odoo/release.py").is_file() {
+                                    return Some(canonical_or_own(dir));
+                                }
+                                cur = dir.parent();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut cur = Some(ap.as_path());
+        for _ in 0..4 {
+            if let Some(dir) = cur {
+                if dir.join("odoo/release.py").is_file() {
+                    return Some(canonical_or_own(dir));
+                }
+                cur = dir.parent();
+            }
+        }
+    }
+
+    let mut cur = Some(root);
+    for _ in 0..4 {
+        if let Some(dir) = cur {
+            if dir.join("odoo/release.py").is_file() {
+                return Some(canonical_or_own(dir));
+            }
+            cur = dir.parent();
+        }
+    }
+
+    None
+}
+
+fn push_unique(vec: &mut Vec<PathBuf>, item: PathBuf) {
+    if !vec.contains(&item) {
+        vec.push(item);
+    }
+}
+
+fn canonical_or_own(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
