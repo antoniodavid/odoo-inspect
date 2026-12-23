@@ -2,7 +2,7 @@ use crate::graph::ModuleGraph;
 use ignore::WalkBuilder;
 use rayon::prelude::*;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tree_sitter::{Node, Parser};
@@ -193,6 +193,206 @@ pub fn collect_all_model_names(graph: &ModuleGraph, module_names: &[String]) -> 
             found
         })
         .collect::<BTreeSet<String>>()
+}
+
+#[derive(Debug, Clone)]
+pub struct CrossModelReactiveHit {
+    pub module: String,
+    pub model: String,
+    pub file: String,
+    pub line: usize,
+    pub class_name: String,
+    pub name: String,
+    pub reasons: Vec<String>,
+    pub decorators: Vec<String>,
+}
+
+pub fn collect_relational_fields_to_model(
+    graph: &ModuleGraph,
+    module_names: &[String],
+    target_model: &str,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let targets: Vec<PathBuf> = module_names
+        .iter()
+        .filter_map(|n| graph.modules.get(n).map(|m| m.path.clone()))
+        .collect();
+
+    let pairs: Vec<(String, String)> = targets
+        .par_iter()
+        .flat_map(|mod_path| {
+            let mut found = Vec::new();
+            for py_file in walk_py_files(mod_path, false) {
+                let Ok(src) = fs::read_to_string(&py_file) else {
+                    continue;
+                };
+                if !src.contains(target_model)
+                    || !src.contains("fields.")
+                    || !(src.contains("One2many")
+                        || src.contains("Many2one")
+                        || src.contains("Many2many"))
+                {
+                    continue;
+                }
+                let mut parser = Parser::new();
+                let lang = tree_sitter_python::LANGUAGE.into();
+                if parser.set_language(&lang).is_err() {
+                    continue;
+                }
+                let Some(tree) = parser.parse(&src, None) else {
+                    continue;
+                };
+                let bytes = src.as_bytes();
+                walk_classes(tree.root_node(), &mut |class_node| {
+                    let Some(body) = class_node.child_by_field_name("body") else {
+                        return;
+                    };
+                    let (model_name, inherits, _) = read_class_model_meta(body, bytes);
+                    let cls_models: Vec<String> = if let Some(n) = model_name {
+                        vec![n]
+                    } else {
+                        inherits
+                    };
+                    if cls_models.is_empty() {
+                        return;
+                    }
+                    let (fields, _, _) = read_class_members(body, bytes);
+                    for f in fields {
+                        if f.comodel_name.as_deref() == Some(target_model) {
+                            for m in &cls_models {
+                                found.push((m.clone(), f.name.clone()));
+                            }
+                        }
+                    }
+                });
+            }
+            found
+        })
+        .collect();
+
+    let mut map: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (model_name, field_name) in pairs {
+        map.entry(model_name).or_default().insert(field_name);
+    }
+    map
+}
+
+pub fn collect_cross_model_reactives(
+    graph: &ModuleGraph,
+    module_names: &[String],
+    target_model: &str,
+    field: &str,
+    rel_fields_by_model: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<CrossModelReactiveHit> {
+    let all_rel_names: BTreeSet<&str> = rel_fields_by_model
+        .values()
+        .flat_map(|s| s.iter().map(String::as_str))
+        .collect();
+    if all_rel_names.is_empty() {
+        return Vec::new();
+    }
+
+    let targets: Vec<(String, PathBuf)> = module_names
+        .iter()
+        .filter_map(|n| graph.modules.get(n).map(|m| (m.name.clone(), m.path.clone())))
+        .collect();
+    let needle = format!(".{field}");
+
+    targets
+        .par_iter()
+        .flat_map(|(mod_name, mod_path)| {
+            let mut hits = Vec::new();
+            for py_file in walk_py_files(mod_path, false) {
+                let Ok(src) = fs::read_to_string(&py_file) else {
+                    continue;
+                };
+                if !src.contains(&needle)
+                    || !(src.contains("depends")
+                        || src.contains("constrains")
+                        || src.contains("onchange"))
+                {
+                    continue;
+                }
+                let mut parser = Parser::new();
+                let lang = tree_sitter_python::LANGUAGE.into();
+                if parser.set_language(&lang).is_err() {
+                    continue;
+                }
+                let Some(tree) = parser.parse(&src, None) else {
+                    continue;
+                };
+                let rel = py_file
+                    .strip_prefix(mod_path)
+                    .unwrap_or(&py_file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let bytes = src.as_bytes();
+                walk_classes(tree.root_node(), &mut |class_node| {
+                    let Some(body) = class_node.child_by_field_name("body") else {
+                        return;
+                    };
+                    let (model_name, inherits, _) = read_class_model_meta(body, bytes);
+                    let cls_models: Vec<String> = if let Some(n) = model_name {
+                        vec![n]
+                    } else {
+                        inherits
+                    };
+                    let Some(primary_model) =
+                        cls_models.iter().find(|m| m.as_str() != target_model)
+                    else {
+                        return;
+                    };
+                    let class_name = class_node
+                        .child_by_field_name("name")
+                        .and_then(|n| n.utf8_text(bytes).ok())
+                        .unwrap_or("Unknown")
+                        .to_string();
+                    let (_, methods, _) = read_class_members(body, bytes);
+                    for m in methods {
+                        let mut reasons = Vec::new();
+                        for dep in &m.decorator_targets {
+                            let segs: Vec<&str> = dep.split('.').collect();
+                            if segs.len() < 2 {
+                                continue;
+                            }
+                            let matched = (1..segs.len()).any(|i| {
+                                if segs[i] != field {
+                                    return false;
+                                }
+                                let prev = segs[i - 1];
+                                if i == 1 {
+                                    cls_models.iter().any(|cm| {
+                                        rel_fields_by_model
+                                            .get(cm)
+                                            .is_some_and(|s| s.contains(prev))
+                                    })
+                                } else {
+                                    all_rel_names.contains(prev)
+                                }
+                            });
+                            if matched {
+                                reasons.push(format!("decorator({dep})"));
+                            }
+                        }
+                        if !reasons.is_empty() {
+                            reasons.sort();
+                            reasons.dedup();
+                            hits.push(CrossModelReactiveHit {
+                                module: mod_name.clone(),
+                                model: primary_model.clone(),
+                                file: rel.clone(),
+                                line: m.line,
+                                class_name: class_name.clone(),
+                                name: m.name,
+                                reasons,
+                                decorators: m.decorators,
+                            });
+                        }
+                    }
+                });
+            }
+            hits
+        })
+        .collect()
 }
 
 fn scan_module_models(

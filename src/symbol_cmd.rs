@@ -1,5 +1,8 @@
 use crate::graph::ModuleGraph;
-use crate::model_cmd::{inspect_model, FieldInfo, ModelQuery};
+use crate::model_cmd::{
+    collect_cross_model_reactives, collect_relational_fields_to_model, inspect_model, FieldInfo,
+    ModelQuery,
+};
 use rayon::prelude::*;
 use roxmltree::Document;
 use serde::Serialize;
@@ -43,6 +46,20 @@ pub struct FieldViewUsage {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct CrossModelReactiveMethod {
+    pub module: String,
+    pub is_local: bool,
+    pub model: String,
+    pub path: String,
+    pub file: String,
+    pub line: usize,
+    pub class_name: String,
+    pub name: String,
+    pub reasons: Vec<String>,
+    pub decorators: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct FieldReport {
     pub model: String,
     pub field: String,
@@ -51,6 +68,7 @@ pub struct FieldReport {
     pub modules_scanned: usize,
     pub definitions: Vec<FieldOccurrence>,
     pub reactive_methods: Vec<ReactiveMethod>,
+    pub cross_model_reactive_methods: Vec<CrossModelReactiveMethod>,
     pub view_usages_count: usize,
     pub view_usages: Vec<FieldViewUsage>,
     pub view_usages_truncated: bool,
@@ -158,6 +176,59 @@ pub fn inspect_field(
         graph.load_order.clone()
     };
 
+    let cross_scan_modules: Vec<String> = if only_local {
+        module_names
+            .iter()
+            .filter(|m| graph.is_local_module(m))
+            .cloned()
+            .collect()
+    } else {
+        module_names.clone()
+    };
+    let mut cross_model_reactive_methods: Vec<CrossModelReactiveMethod> =
+        if cross_scan_modules.is_empty() {
+            Vec::new()
+        } else {
+            let rel_scan_modules: Vec<String> = if only_local {
+                let mut closure = BTreeSet::new();
+                for m in &cross_scan_modules {
+                    closure.extend(graph.transitive_depends_set(m));
+                }
+                closure.into_iter().collect()
+            } else {
+                module_names.clone()
+            };
+            let rel_fields =
+                collect_relational_fields_to_model(graph, &rel_scan_modules, model);
+            collect_cross_model_reactives(graph, &cross_scan_modules, model, field, &rel_fields)
+                .into_iter()
+                .map(|h| {
+                    let is_local = graph.is_local_module(&h.module);
+                    let path = graph.resolve_file_path(&h.module, &h.file);
+                    CrossModelReactiveMethod {
+                        module: h.module,
+                        is_local,
+                        model: h.model,
+                        path,
+                        file: h.file,
+                        line: h.line,
+                        class_name: h.class_name,
+                        name: h.name,
+                        reasons: h.reasons,
+                        decorators: h.decorators,
+                    }
+                })
+                .collect()
+        };
+    cross_model_reactive_methods.sort_by_key(|m| {
+        (
+            graph.order_index.get(&m.module).copied().unwrap_or(usize::MAX),
+            m.model.clone(),
+            m.file.clone(),
+            m.line,
+        )
+    });
+
     let mut view_usages = scan_field_view_usages(graph, &module_names, model, field);
     if only_local {
         definitions.retain(|d| d.is_local);
@@ -185,6 +256,7 @@ pub fn inspect_field(
         modules_scanned: model_report.modules_scanned,
         definitions,
         reactive_methods,
+        cross_model_reactive_methods,
         view_usages_count,
         view_usages,
         view_usages_truncated,
@@ -712,6 +784,25 @@ pub fn render_field_text(r: &FieldReport) -> String {
             lines.push(format!(
                 "  - [{}]{local_tag} def {} ({}:{}) [{}]",
                 m.module,
+                m.name,
+                m.path,
+                m.line,
+                m.reasons.join(", ")
+            ));
+        }
+    }
+
+    if !r.cross_model_reactive_methods.is_empty() {
+        lines.push(format!(
+            "Cross-model reactive methods ({}):",
+            r.cross_model_reactive_methods.len()
+        ));
+        for m in &r.cross_model_reactive_methods {
+            let local_tag = if m.is_local { " [local]" } else { "" };
+            lines.push(format!(
+                "  - [{}]{local_tag} {}.def {} ({}:{}) [{}]",
+                m.module,
+                m.model,
                 m.name,
                 m.path,
                 m.line,

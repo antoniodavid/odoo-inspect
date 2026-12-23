@@ -190,7 +190,7 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
             if let Some(gref) = group_i.and_then(|i| cols.get(i)).map(|s| s.trim()) {
                 if !gref.is_empty() {
                     for g in gref.split(',') {
-                        let g = g.trim().trim_start_matches('!');
+                        let g = g.trim().trim_start_matches(['!', '-']);
                         if !g.is_empty() {
                             refs.push(ExtractedRef {
                                 raw: g.to_string(),
@@ -225,6 +225,24 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
         for node in doc.descendants().filter(|n| n.is_element()) {
             let tag = node.tag_name().name();
             let line = doc.text_pos_at(node.range().start).row as usize;
+
+            for attr_name in ["groups", "t-groups"] {
+                if let Some(grps) = node.attribute(attr_name) {
+                    extract_group_refs(grps, &rel, line, &mut refs);
+                }
+            }
+            if tag == "attribute" && node.attribute("name") == Some("groups") {
+                for op_attr in ["add", "remove"] {
+                    if let Some(grps) = node.attribute(op_attr) {
+                        extract_group_refs(grps, &rel, line, &mut refs);
+                    }
+                }
+                if let Some(txt) = node.text() {
+                    if !txt.trim().is_empty() {
+                        extract_group_refs(txt, &rel, line, &mut refs);
+                    }
+                }
+            }
 
             match tag {
                 "record" => {
@@ -394,19 +412,6 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                             });
                         }
                     }
-                    if let Some(grps) = node.attribute("groups") {
-                        for g in grps.split(',') {
-                            let g = g.trim().trim_start_matches('!');
-                            if !g.is_empty() {
-                                refs.push(ExtractedRef {
-                                    raw: g.to_string(),
-                                    kind: "xmlid",
-                                    file: rel.clone(),
-                                    line,
-                                });
-                            }
-                        }
-                    }
                 }
                 "report" | "act_window" | "function" | "delete" => {
                     if let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) {
@@ -501,6 +506,27 @@ fn qualify_id(module: &str, raw: &str) -> String {
         raw.to_string()
     } else {
         format!("{module}.{raw}")
+    }
+}
+
+fn extract_group_refs(raw: &str, rel: &str, line: usize, refs: &mut Vec<ExtractedRef>) {
+    for tok in raw.split(',') {
+        let g = tok.trim().trim_start_matches(['!', '-']);
+        if g.is_empty() || is_dynamic_qweb_ref(g) {
+            continue;
+        }
+        if !g
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        {
+            continue;
+        }
+        refs.push(ExtractedRef {
+            raw: g.to_string(),
+            kind: "xmlid",
+            file: rel.to_string(),
+            line,
+        });
     }
 }
 
