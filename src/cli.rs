@@ -1,3 +1,4 @@
+use crate::actions_cmd::{inspect_actions, render_actions_text};
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
@@ -131,6 +132,17 @@ pub enum Commands {
         #[arg(long)]
         only_local: bool,
     },
+    /// Show menus (breadcrumbs), window/server/client actions, and reports for a model
+    Actions {
+        /// Odoo model name (e.g. stock.picking, agent.goal)
+        model: String,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+        /// Show only local menus/actions/reports (plus actions referenced by local menus)
+        #[arg(long)]
+        only_local: bool,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -250,6 +262,19 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_security_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Actions {
+            model,
+            module,
+            only_local,
+        } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_actions(&graph, &model, module.as_deref(), only_local)?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_actions_text(&report)),
             }
             Ok(0)
         }
