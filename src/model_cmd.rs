@@ -100,9 +100,16 @@ pub fn inspect_model(graph: &ModuleGraph, query: &ModelQuery<'_>) -> Result<Mode
     } else {
         graph.load_order.clone()
     };
+    inspect_model_in_modules(graph, query, &module_names)
+}
 
+pub fn inspect_model_in_modules(
+    graph: &ModuleGraph,
+    query: &ModelQuery<'_>,
+    module_names: &[String],
+) -> Result<ModelReport, String> {
     let mut targets: Vec<(String, PathBuf)> = Vec::new();
-    for name in &module_names {
+    for name in module_names {
         if let Some(info) = graph.modules.get(name) {
             targets.push((info.name.clone(), info.path.clone()));
         }

@@ -1,7 +1,7 @@
 use crate::graph::ModuleGraph;
 use crate::model_cmd::{
-    collect_cross_model_reactives, collect_relational_fields_to_model, inspect_model, FieldInfo,
-    ModelQuery,
+    collect_cross_model_reactives, collect_relational_fields_to_model, inspect_model,
+    inspect_model_in_modules, FieldInfo, ModelQuery,
 };
 use rayon::prelude::*;
 use roxmltree::Document;
@@ -95,7 +95,46 @@ pub fn inspect_field(
     only_local: bool,
 ) -> Result<FieldReport, String> {
     let (model, field) = split_model_symbol(target, "field")?;
-    let model_report = inspect_model(
+
+    let module_names: Vec<String> = if let Some(scope) = scope_module {
+        graph
+            .deps_report(scope)?
+            .search_universe
+            .into_iter()
+            .map(|m| m.name)
+            .collect()
+    } else if only_local {
+        let local_mods: Vec<String> = graph
+            .load_order
+            .iter()
+            .filter(|m| graph.is_local_module(m))
+            .cloned()
+            .collect();
+        if local_mods.is_empty() {
+            return Ok(FieldReport {
+                model: model.to_string(),
+                field: field.to_string(),
+                scope_module: None,
+                only_local: true,
+                modules_scanned: 0,
+                definitions: Vec::new(),
+                reactive_methods: Vec::new(),
+                cross_model_reactive_methods: Vec::new(),
+                view_usages_count: 0,
+                view_usages: Vec::new(),
+                view_usages_truncated: false,
+            });
+        }
+        let mut closure = BTreeSet::new();
+        for m in &local_mods {
+            closure.extend(graph.transitive_depends_set(m));
+        }
+        graph.sort_by_load_order(closure)
+    } else {
+        graph.load_order.clone()
+    };
+
+    let model_report = inspect_model_in_modules(
         graph,
         &ModelQuery {
             model,
@@ -104,6 +143,7 @@ pub fn inspect_field(
             include_tests: false,
             only_local: false,
         },
+        &module_names,
     )?;
 
     let mut definitions = Vec::new();
@@ -164,17 +204,6 @@ pub fn inspect_field(
             }
         }
     }
-
-    let module_names: Vec<String> = if let Some(scope) = scope_module {
-        graph
-            .deps_report(scope)?
-            .search_universe
-            .into_iter()
-            .map(|m| m.name)
-            .collect()
-    } else {
-        graph.load_order.clone()
-    };
 
     let cross_scan_modules: Vec<String> = if only_local {
         module_names

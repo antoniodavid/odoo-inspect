@@ -25,6 +25,7 @@ pub struct ResolvedWorkspace {
     pub addons_paths: Vec<PathBuf>,
     pub config_file: Option<PathBuf>,
     pub addons_yaml: Option<PathBuf>,
+    pub odools_toml: Option<PathBuf>,
     pub remappings: Vec<PathRemapping>,
     pub source_kind: String,
     pub warnings: Vec<String>,
@@ -38,6 +39,8 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
     let mut remappings = Vec::new();
     let mut config_file = None;
     let mut addons_yaml = None;
+    let mut odools_toml = None;
+    let mut odools_odoo_src: Option<PathBuf> = None;
     let mut addons_paths = Vec::new();
     let doodba_root = find_doodba_root(&root);
     let source_kind: String;
@@ -86,6 +89,57 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
                 &mut warnings,
             );
         }
+    } else if let Some(toml_path) = find_odools_toml(&root) {
+        let abs_toml = canonical_or_own(&toml_path);
+        odools_toml = Some(abs_toml.clone());
+        match parse_odools_toml(&abs_toml) {
+            Ok((op, paths)) => {
+                for p in paths {
+                    if p.is_dir() {
+                        push_unique(&mut addons_paths, canonical_or_own(&p));
+                    } else {
+                        warnings.push(format!(
+                            "addons_paths entry from {} not found: {}",
+                            abs_toml.display(),
+                            p.display()
+                        ));
+                    }
+                }
+                if let Some(odoo_p) = op {
+                    if odoo_p.is_dir() {
+                        let canon_odoo = canonical_or_own(&odoo_p);
+                        for sub in ["addons", "odoo/addons"] {
+                            let sd = canon_odoo.join(sub);
+                            if sd.is_dir() {
+                                push_unique(&mut addons_paths, canonical_or_own(&sd));
+                            }
+                        }
+                        odools_odoo_src = Some(canon_odoo);
+                    }
+                }
+                if !addons_paths.is_empty() {
+                    source_kind = "odools_toml".to_string();
+                } else {
+                    source_kind = fill_doodba_or_fallback(
+                        &root,
+                        doodba_root.as_deref(),
+                        &mut addons_paths,
+                        &mut addons_yaml,
+                        &mut warnings,
+                    );
+                }
+            }
+            Err(e) => {
+                warnings.push(format!("failed to parse {}: {e}", abs_toml.display()));
+                source_kind = fill_doodba_or_fallback(
+                    &root,
+                    doodba_root.as_deref(),
+                    &mut addons_paths,
+                    &mut addons_yaml,
+                    &mut warnings,
+                );
+            }
+        }
     } else {
         source_kind = fill_doodba_or_fallback(
             &root,
@@ -105,7 +159,8 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
         }
     }
 
-    let odoo_src = resolve_odoo_src(&opts.odoo_src, doodba_root.as_deref(), &addons_paths, &root);
+    let odoo_src = odools_odoo_src
+        .or_else(|| resolve_odoo_src(&opts.odoo_src, doodba_root.as_deref(), &addons_paths, &root));
     if let Some(ref src) = odoo_src {
         let base_addons = src.join("odoo/addons");
         if base_addons.is_dir() {
@@ -121,6 +176,7 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
         addons_paths,
         config_file,
         addons_yaml,
+        odools_toml,
         remappings,
         source_kind,
         warnings,
@@ -231,6 +287,121 @@ fn find_odoo_conf(start: &Path) -> Option<PathBuf> {
         cur = dir.parent();
     }
     None
+}
+
+fn find_odools_toml(start: &Path) -> Option<PathBuf> {
+    let mut cur = Some(start);
+    for _ in 0..4 {
+        let dir = cur?;
+        let candidate = dir.join("odools.toml");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
+fn unquote_toml_string(raw: &str) -> Option<String> {
+    let s = raw.split('#').next()?.trim();
+    if let Some(v) = s.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
+        return Some(v.to_string());
+    }
+    if let Some(v) = s.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) {
+        return Some(v.to_string());
+    }
+    None
+}
+
+fn resolve_relative(base: &Path, raw: &str) -> PathBuf {
+    let p = PathBuf::from(raw);
+    if p.is_absolute() {
+        p
+    } else {
+        base.join(p)
+    }
+}
+
+pub fn parse_odools_toml(path: &Path) -> Result<(Option<PathBuf>, Vec<PathBuf>), String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut odoo_path = None;
+    let mut addons_paths = Vec::new();
+    let mut in_addons_array = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if in_addons_array {
+            let without_comment = trimmed.split('#').next().unwrap_or("").trim();
+            if let Some(before_close) = without_comment.strip_suffix(']') {
+                for item in before_close.split(',') {
+                    if let Some(s) = unquote_toml_string(item) {
+                        addons_paths.push(resolve_relative(base_dir, &s));
+                    }
+                }
+                in_addons_array = false;
+            } else {
+                for item in without_comment.split(',') {
+                    if let Some(s) = unquote_toml_string(item) {
+                        addons_paths.push(resolve_relative(base_dir, &s));
+                    }
+                }
+            }
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            let key = k.trim();
+            let val = v.trim();
+            match key {
+                "odoo_path" if odoo_path.is_none() => {
+                    if let Some(s) = unquote_toml_string(val) {
+                        odoo_path = Some(resolve_relative(base_dir, &s));
+                    }
+                }
+                "addons_paths" if addons_paths.is_empty() => {
+                    let without_comment = val.split('#').next().unwrap_or("").trim();
+                    if let Some(after_open) = without_comment.strip_prefix('[') {
+                        if let Some(inside) = after_open.strip_suffix(']') {
+                            for item in inside.split(',') {
+                                if let Some(s) = unquote_toml_string(item) {
+                                    addons_paths.push(resolve_relative(base_dir, &s));
+                                }
+                            }
+                        } else {
+                            for item in after_open.split(',') {
+                                if let Some(s) = unquote_toml_string(item) {
+                                    addons_paths.push(resolve_relative(base_dir, &s));
+                                }
+                            }
+                            in_addons_array = true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    Ok((odoo_path, addons_paths))
+}
+
+pub fn render_odools_toml(ws: &ResolvedWorkspace) -> String {
+    let mut lines = Vec::new();
+    lines.push("[[config]]".to_string());
+    lines.push("name = \"default\"".to_string());
+    if let Some(ref src) = ws.odoo_src {
+        lines.push(format!("odoo_path = \"{}\"", src.display()));
+    }
+    lines.push("addons_paths = [".to_string());
+    for p in &ws.addons_paths {
+        lines.push(format!("    \"{}\",", p.display()));
+    }
+    lines.push("]".to_string());
+    lines.join("\n")
 }
 
 pub fn parse_odoo_conf_addons_path(conf_path: &Path) -> Result<Vec<String>, String> {

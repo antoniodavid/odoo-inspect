@@ -14,7 +14,7 @@ use crate::verify_cmd::{
     render_verify_views_sarif, run_verify,
 };
 use crate::verify_views_cmd::{render_verify_views_text, verify_views};
-use crate::workspace::{resolve_workspace, WorkspaceOptions};
+use crate::workspace::{render_odools_toml, resolve_workspace, WorkspaceOptions};
 use crate::xml_index::{
     inspect_model_views, inspect_xml_chain, render_verify_refs_text, render_views_text,
     render_xml_text, verify_refs,
@@ -227,6 +227,8 @@ pub enum Commands {
         #[arg(long)]
         only_local: bool,
     },
+    /// Print a ready-to-use odools.toml configuration resolved from the current workspace
+    InitOdools,
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -438,6 +440,10 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                 },
             )?;
             print_value(cli.format, &report, render_config_text, None)?;
+            Ok(0)
+        }
+        Commands::InitOdools => {
+            println!("{}", render_odools_toml(&ws));
             Ok(0)
         }
     }
