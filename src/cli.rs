@@ -9,6 +9,10 @@ use crate::owl_cmd::{inspect_owl, render_owl_text, OwlQuery};
 use crate::routes_cmd::{inspect_routes, render_routes_text, RoutesQuery};
 use crate::security_cmd::{inspect_security, render_security_text};
 use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
+use crate::verify_cmd::{
+    render_compat_sarif, render_verify_refs_sarif, render_verify_sarif, render_verify_text,
+    render_verify_views_sarif, run_verify,
+};
 use crate::verify_views_cmd::{render_verify_views_text, verify_views};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use crate::xml_index::{
@@ -21,7 +25,9 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub enum OutputFormat {
     Json,
+    JsonCompact,
     Text,
+    Sarif,
 }
 
 #[derive(Debug, Parser)]
@@ -88,6 +94,14 @@ pub enum Commands {
         /// Limit scan to the search universe of this module
         #[arg(long)]
         module: Option<String>,
+    },
+    /// Run verify-refs + verify-views (and optional check-compat) in one CI gate (exit 1 on errors)
+    Verify {
+        /// Target Odoo module technical name
+        module: String,
+        /// Optional target Odoo series to also run check-compat (e.g. 20.0)
+        #[arg(long)]
+        target: Option<String>,
     },
     /// Verify ref, inherit_id, t-call, model, and ACL CSV references in a module (exit 1 on errors)
     VerifyRefs {
@@ -226,19 +240,13 @@ pub fn run(cli: Cli) -> Result<i32, String> {
     match cli.command {
         Commands::Env => {
             let report = build_env_report(&ws);
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_env_text(&report)),
-            }
+            print_value(cli.format, &report, render_env_text, None)?;
             Ok(0)
         }
         Commands::Deps { module } => {
             let graph = ModuleGraph::build(&ws);
             let report = graph.deps_report(&module)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_deps_text(&report)),
-            }
+            print_value(cli.format, &report, render_deps_text, None)?;
             Ok(0)
         }
         Commands::Model {
@@ -259,37 +267,46 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     only_local,
                 },
             )?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_model_text(&report)),
-            }
+            print_value(cli.format, &report, render_model_text, None)?;
             Ok(0)
         }
         Commands::Xml { xmlid, module } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_xml_chain(&graph, &xmlid, module.as_deref())?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_xml_text(&report)),
-            }
+            print_value(cli.format, &report, render_xml_text, None)?;
             Ok(if report.found { 0 } else { 1 })
+        }
+        Commands::Verify { module, target } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = run_verify(&graph, &module, target.as_deref())?;
+            print_value(
+                cli.format,
+                &report,
+                render_verify_text,
+                Some(render_verify_sarif),
+            )?;
+            Ok(if report.ok { 0 } else { 1 })
         }
         Commands::VerifyRefs { module } => {
             let graph = ModuleGraph::build(&ws);
             let report = verify_refs(&graph, &module)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_verify_refs_text(&report)),
-            }
+            print_value(
+                cli.format,
+                &report,
+                render_verify_refs_text,
+                Some(render_verify_refs_sarif),
+            )?;
             Ok(if report.ok { 0 } else { 1 })
         }
         Commands::VerifyViews { module } => {
             let graph = ModuleGraph::build(&ws);
             let report = verify_views(&graph, &module)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_verify_views_text(&report)),
-            }
+            print_value(
+                cli.format,
+                &report,
+                render_verify_views_text,
+                Some(render_verify_views_sarif),
+            )?;
             Ok(if report.ok { 0 } else { 1 })
         }
         Commands::Field {
@@ -299,10 +316,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_field(&graph, &target, module.as_deref(), only_local)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_field_text(&report)),
-            }
+            print_value(cli.format, &report, render_field_text, None)?;
             Ok(0)
         }
         Commands::Method {
@@ -312,10 +326,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_method(&graph, &target, module.as_deref(), only_local)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_method_text(&report)),
-            }
+            print_value(cli.format, &report, render_method_text, None)?;
             Ok(0)
         }
         Commands::Views {
@@ -325,10 +336,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_model_views(&graph, &model, module.as_deref(), only_local)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_views_text(&report)),
-            }
+            print_value(cli.format, &report, render_views_text, None)?;
             Ok(0)
         }
         Commands::Security {
@@ -338,10 +346,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_security(&graph, &model, module.as_deref(), only_local)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_security_text(&report)),
-            }
+            print_value(cli.format, &report, render_security_text, None)?;
             Ok(0)
         }
         Commands::Actions {
@@ -351,10 +356,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         } => {
             let graph = ModuleGraph::build(&ws);
             let report = inspect_actions(&graph, &model, module.as_deref(), only_local)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_actions_text(&report)),
-            }
+            print_value(cli.format, &report, render_actions_text, None)?;
             Ok(0)
         }
         Commands::Owl {
@@ -373,10 +375,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     only_local,
                 },
             )?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_owl_text(&report)),
-            }
+            print_value(cli.format, &report, render_owl_text, None)?;
             Ok(0)
         }
         Commands::Routes {
@@ -393,10 +392,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     only_local,
                 },
             )?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_routes_text(&report)),
-            }
+            print_value(cli.format, &report, render_routes_text, None)?;
             Ok(0)
         }
         Commands::Automations {
@@ -413,19 +409,18 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     only_local,
                 },
             )?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_automations_text(&report)),
-            }
+            print_value(cli.format, &report, render_automations_text, None)?;
             Ok(0)
         }
         Commands::CheckCompat { module, target } => {
             let graph = ModuleGraph::build(&ws);
             let report = check_compat(&graph, &module, &target)?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_compat_text(&report)),
-            }
+            print_value(
+                cli.format,
+                &report,
+                render_compat_text,
+                Some(render_compat_sarif),
+            )?;
             Ok(if report.ok { 0 } else { 1 })
         }
         Commands::Config {
@@ -442,11 +437,34 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     only_local,
                 },
             )?;
-            match cli.format {
-                OutputFormat::Json => print_json(&report)?,
-                OutputFormat::Text => println!("{}", render_config_text(&report)),
-            }
+            print_value(cli.format, &report, render_config_text, None)?;
             Ok(0)
+        }
+    }
+}
+
+fn print_value<T: serde::Serialize>(
+    format: OutputFormat,
+    value: &T,
+    text_fn: fn(&T) -> String,
+    sarif_fn: Option<fn(&T) -> String>,
+) -> Result<(), String> {
+    match format {
+        OutputFormat::Json => print_json(value),
+        OutputFormat::JsonCompact => print_json_compact(value),
+        OutputFormat::Text => {
+            println!("{}", text_fn(value));
+            Ok(())
+        }
+        OutputFormat::Sarif => {
+            let Some(render) = sarif_fn else {
+                return Err(
+                    "--format sarif is only supported for verify, verify-refs, verify-views, and check-compat"
+                        .to_string(),
+                );
+            };
+            println!("{}", render(value));
+            Ok(())
         }
     }
 }
@@ -456,6 +474,14 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<(), String> {
         "{}",
         serde_json::to_string_pretty(value)
             .map_err(|e| format!("json serialization failed: {e}"))?
+    );
+    Ok(())
+}
+
+fn print_json_compact<T: serde::Serialize>(value: &T) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string(value).map_err(|e| format!("json serialization failed: {e}"))?
     );
     Ok(())
 }

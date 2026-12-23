@@ -11,6 +11,7 @@ pub mod owl_cmd;
 pub mod routes_cmd;
 pub mod security_cmd;
 pub mod symbol_cmd;
+pub mod verify_cmd;
 pub mod verify_views_cmd;
 pub mod workspace;
 pub mod xml_index;
