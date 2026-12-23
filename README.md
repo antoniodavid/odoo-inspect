@@ -1,6 +1,7 @@
 # `odoo-inspect`
 
 [![CI](https://github.com/antoniodavid/odoo-inspect/actions/workflows/ci.yml/badge.svg)](https://github.com/antoniodavid/odoo-inspect/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-714B67.svg)](https://antoniodavid.github.io/odoo-inspect/)
 [![Release](https://img.shields.io/github/v/release/antoniodavid/odoo-inspect)](https://github.com/antoniodavid/odoo-inspect/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Odoo 16-20](https://img.shields.io/badge/Odoo-16%20--%2020-714B67.svg)
@@ -13,17 +14,29 @@ AI coding agents and developers routinely burn dozens of `grep` calls trying to 
 
 ## Install
 
-### Prebuilt Binary (Linux / macOS)
-
-Download the latest archive from [GitHub Releases](https://github.com/antoniodavid/odoo-inspect/releases), or install via:
+### One-Line Installer (Linux / macOS)
 
 ```bash
-# Replace TAG and TARGET with the release tag and your platform
-# TARGET: x86_64-unknown-linux-gnu | aarch64-apple-darwin | x86_64-apple-darwin
-curl -fsSL "https://github.com/antoniodavid/odoo-inspect/releases/latest/download/odoo-inspect-TAG-TARGET.tar.gz" \
-  | tar -xz -C "$HOME/.local/bin"
-odoo-inspect --version
+curl -fsSL https://antoniodavid.github.io/odoo-inspect/install.sh | sh
 ```
+
+Verifies `SHA256SUMS.txt` and installs to `$HOME/.local/bin` (override with `--dir` / `--version`). Falls back to `cargo install` if a prebuilt archive is unavailable.
+
+### Install From Your AI Agent
+
+Paste this prompt into OpenCode, Claude Code, Antigravity, Codex, or Cursor:
+
+```text
+Read https://antoniodavid.github.io/odoo-inspect/llms.txt, install odoo-inspect if missing, and configure its skill for this environment.
+```
+
+Or install the bundled skill directly ([`skills/odoo-inspect/SKILL.md`](skills/odoo-inspect/SKILL.md)):
+
+```bash
+npx skills add antoniodavid/odoo-inspect
+```
+
+Docs & machine-readable guides: [Documentation Site](https://antoniodavid.github.io/odoo-inspect/) · [`llms.txt`](https://antoniodavid.github.io/odoo-inspect/llms.txt) · [`llms-full.txt`](https://antoniodavid.github.io/odoo-inspect/llms-full.txt) · [`SKILL.md`](https://antoniodavid.github.io/odoo-inspect/SKILL.md)
 
 ### From Source (Cargo)
 

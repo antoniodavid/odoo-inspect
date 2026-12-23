@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>odoo-inspect — Static Rust CLI for Odoo 16–20 &amp; AI Coding Agents</title>
+  <meta name="description" content="Fast, 100% static, read-only Rust CLI for deterministic inspection of Odoo 16–20 codebases. Zero PostgreSQL, zero daemon, built for developers and AI coding agents.">
+  <link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="2"/>
+          <path d="M8.5 9.5L11 12l-2.5 2.5M13 14.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-name">odoo-inspect</span>
+        <span class="version-badge">v0.5.0</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#agents">Agent setup</a>
+        <a href="#commands">Commands</a>
+        <a href="#recipes">Recipes</a>
+        <a href="#ci">CI &amp; matrix</a>
+        <a href="llms.txt" class="nav-aux">llms.txt</a>
+        <a href="https://github.com/antoniodavid/odoo-inspect" class="nav-aux" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Deterministic Odoo 16–20 inspection in one CLI call.</h1>
+          <p class="hero-lead">
+            A 100% static, read-only Rust binary for developers and AI coding agents — zero PostgreSQL, zero daemon, zero MCP schema overhead.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#agents">Install from your agent</a>
+            <a class="btn btn-secondary" href="SKILL.md">Read SKILL.md</a>
+            <a class="btn btn-ghost" href="https://github.com/antoniodavid/odoo-inspect/releases" rel="noopener">Releases</a>
+          </div>
+          <p class="hero-meta">
+            <span>MIT license</span>
+            <span>Odoo 16–20</span>
+            <span>tree-sitter-python + roxmltree</span>
+            <span>18 subcommands</span>
+          </p>
+        </div>
+
+        <div class="hero-install">
+          <div class="snippet-card snippet-card-featured">
+            <div class="snippet-head">
+              <span class="snippet-label">Paste into your AI agent</span>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="hero-agent-prompt" aria-label="Copy AI agent install prompt">
+                  <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                    <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <pre tabindex="0"><code id="hero-agent-prompt">Read https://antoniodavid.github.io/odoo-inspect/llms.txt, install odoo-inspect if missing, and configure its skill for this environment.</code></pre>
+          </div>
+
+          <div class="snippet-card">
+            <div class="snippet-head">
+              <span class="snippet-label">Or install the binary directly (Linux / macOS)</span>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="hero-install-cmd" aria-label="Copy curl install command">
+                  <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                    <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <pre tabindex="0"><code id="hero-install-cmd">curl -fsSL https://antoniodavid.github.io/odoo-inspect/install.sh | sh</code></pre>
+          </div>
+
+          <div class="machine-links">
+            <a href="llms.txt">llms.txt</a>
+            <a href="llms-full.txt">llms-full.txt</a>
+            <a href="SKILL.md">SKILL.md</a>
+            <a href="install.sh">install.sh</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="agents" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install and teach your agent</h2>
+          <p>Choose how you want to wire <code>odoo-inspect</code> into OpenCode, Claude Code, Antigravity, Codex, or Cursor.</p>
+        </div>
+
+        <div class="tabs" data-tabs>
+          <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Agent and CLI installation options">
+            <button type="button" role="tab" id="tab-prompt" aria-selected="true" focusgroupstart>Agent prompt</button>
+            <button type="button" role="tab" id="tab-skill" aria-selected="false">Install skill</button>
+            <button type="button" role="tab" id="tab-agentsmd" aria-selected="false">AGENTS.md snippet</button>
+            <button type="button" role="tab" id="tab-binary" aria-selected="false">Binary / Cargo</button>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-prompt" tabindex="0">
+            <div class="panel-body">
+              <p>Give your agent this single instruction. It fetches <code>llms.txt</code>, checks <code>command -v odoo-inspect</code>, installs the verified binary if absent, and copies <code>SKILL.md</code> into your harness.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-agent-prompt" aria-label="Copy agent onboarding prompt">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="code-agent-prompt">Read https://antoniodavid.github.io/odoo-inspect/llms.txt, install odoo-inspect if missing, and configure its skill for this environment. Verify with `odoo-inspect --version` and run `odoo-inspect --format text env` in the current Odoo addon repo.</code></pre>
+              </div>
+              <p class="panel-note">No JavaScript or manual cloning required: <code>llms.txt</code> is plain Markdown served directly over HTTPS.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-skill" hidden="until-found">
+            <div class="panel-body">
+              <p>Use the Agent Skills CLI or download <code>SKILL.md</code> directly to your harness skill folder.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-skill-install" aria-label="Copy skill installation commands">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="code-skill-install"># Agent Skills CLI (recommended)
+npx skills add antoniodavid/odoo-inspect
+
+# Project-local (OpenCode / Antigravity / Codex / generic)
+mkdir -p .agents/skills/odoo-inspect
+curl -fsSL https://antoniodavid.github.io/odoo-inspect/SKILL.md \
+  -o .agents/skills/odoo-inspect/SKILL.md
+
+# OpenCode global
+mkdir -p ~/.config/opencode/skills/odoo-inspect
+curl -fsSL https://antoniodavid.github.io/odoo-inspect/SKILL.md \
+  -o ~/.config/opencode/skills/odoo-inspect/SKILL.md
+
+# Claude Code global
+mkdir -p ~/.claude/skills/odoo-inspect
+curl -fsSL https://antoniodavid.github.io/odoo-inspect/SKILL.md \
+  -o ~/.claude/skills/odoo-inspect/SKILL.md</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-agentsmd" hidden="until-found">
+            <div class="panel-body">
+              <p>Drop this compact block into <code>AGENTS.md</code> or <code>CLAUDE.md</code> when you want zero skill-loader dependencies.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-agentsmd" aria-label="Copy AGENTS.md instructions">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="code-agentsmd">When `odoo-inspect` is in `PATH`, run it directly from the addon repository before broad `grep` loops:
+- `odoo-inspect --format text env` — version, edition, Doodba remaps, discrepancies
+- `odoo-inspect --format text deps &lt;module&gt;` — topological depends &amp; auto_install bridges
+- `odoo-inspect --format text model|field|method|views|security|actions &lt;target&gt; --only-local`
+- `odoo-inspect --format text owl|routes|automations|config --only-local`
+- `odoo-inspect --format text verify &lt;module&gt; [--target 20.0]` — static refs, views, compat gate
+
+Trust returned canonical `path:line` entries and open only those lines to inspect business logic.
+Full reference: https://antoniodavid.github.io/odoo-inspect/llms-full.txt</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-binary" hidden="until-found">
+            <div class="panel-body">
+              <p>The installer checks <code>SHA256SUMS.txt</code> for Linux <code>x86_64</code> and macOS <code>arm64</code>/<code>x86_64</code>, and falls back to Cargo automatically if needed.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="code-binary" aria-label="Copy binary and Cargo install commands">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="code-binary"># Latest release with SHA-256 verification (default: ~/.local/bin)
+curl -fsSL https://antoniodavid.github.io/odoo-inspect/install.sh | sh
+
+# Pin version or custom directory
+curl -fsSL https://antoniodavid.github.io/odoo-inspect/install.sh \
+  | sh -s -- --version v0.5.0 --dir /usr/local/bin
+
+# From source via Cargo (Linux / macOS / Windows)
+cargo install --git https://github.com/antoniodavid/odoo-inspect
+
+# Verify
+odoo-inspect --version</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="commands" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>All 18 subcommands</h2>
+          <p>Run straight from inside any addon repo. Pass <code>--format text</code> for compact output or <code>--format json-compact</code> for structured agent parsing.</p>
+        </div>
+
+        <div class="toolbar">
+          <div class="filter-group" role="group" aria-label="Filter commands by category">
+            <button type="button" class="filter-btn" data-cat="all" aria-pressed="true">All (18)</button>
+            <button type="button" class="filter-btn" data-cat="workspace" aria-pressed="false">Workspace</button>
+            <button type="button" class="filter-btn" data-cat="orm" aria-pressed="false">ORM &amp; views</button>
+            <button type="button" class="filter-btn" data-cat="platform" aria-pressed="false">Platform &amp; security</button>
+            <button type="button" class="filter-btn" data-cat="verify" aria-pressed="false">Verify &amp; upgrade</button>
+          </div>
+          <label class="search-field">
+            <span class="sr-only">Filter subcommands</span>
+            <input type="search" id="cmd-search" placeholder="Filter commands or flags…">
+          </label>
+        </div>
+
+        <div tabindex="0" role="region" aria-labelledby="cmd-table-caption" class="table-wrapper">
+          <table class="data-table cmd-table">
+            <caption id="cmd-table-caption" class="sr-only">Reference table of all 18 odoo-inspect subcommands</caption>
+            <thead>
+              <tr>
+                <th scope="col">Command</th>
+                <th scope="col">Category</th>
+                <th scope="col">Key flags</th>
+                <th scope="col">Purpose</th>
+              </tr>
+            </thead>
+            <tbody id="cmd-tbody">
+              <tr data-cat="workspace">
+                <th scope="row"><code>env</code></th>
+                <td>Workspace</td>
+                <td>Global only</td>
+                <td>Detect <code>odoo/release.py</code> series, git branch, edition, resolved <code>addons_path</code>, Doodba <code>/opt/odoo/</code> remaps, <code>odools.toml</code>, and named discrepancies.</td>
+              </tr>
+              <tr data-cat="workspace">
+                <th scope="row"><code>deps &lt;module&gt;</code></th>
+                <td>Workspace</td>
+                <td>Global only</td>
+                <td>Transitive <code>depends</code> in topological load order, active reverse dependents, satisfied <code>auto_install</code> bridges, and missing dependencies.</td>
+              </tr>
+              <tr data-cat="workspace">
+                <th scope="row"><code>init-odools</code></th>
+                <td>Workspace</td>
+                <td>Global only</td>
+                <td>Print a ready-to-use <code>odools.toml</code> resolved from the current workspace (strips Windows verbatim <code>\\?\</code> prefixes and escapes backslashes).</td>
+              </tr>
+              <tr data-cat="orm">
+                <th scope="row"><code>model &lt;model&gt;</code></th>
+                <td>ORM &amp; views</td>
+                <td><code>--module</code>, <code>--limit</code>, <code>--include-tests</code>, <code>--only-local</code></td>
+                <td><code>_name</code> / <code>_inherit</code> / <code>_inherits</code> chain in load order, fields, methods, constraints, and ACL rows.</td>
+              </tr>
+              <tr data-cat="orm">
+                <th scope="row"><code>field &lt;model.field&gt;</code></th>
+                <td>ORM &amp; views</td>
+                <td><code>--module</code>, <code>--only-local</code></td>
+                <td>Field overrides, same-model &amp; cross-model reactive methods (<code>&lt;rel&gt;.&lt;field&gt;</code>), and XML/QWeb view usages.</td>
+              </tr>
+              <tr data-cat="orm">
+                <th scope="row"><code>method &lt;model.method&gt;</code></th>
+                <td>ORM &amp; views</td>
+                <td><code>--module</code>, <code>--only-local</code></td>
+                <td>Topological override chain with signature, decorators, canonical <code>path:line</code>, and full-chain <code>super()</code> break detection.</td>
+              </tr>
+              <tr data-cat="orm">
+                <th scope="row"><code>views &lt;model&gt;</code></th>
+                <td>ORM &amp; views</td>
+                <td><code>--module</code>, <code>--only-local</code></td>
+                <td>Base views grouped by type with recursive inheritance trees and <code>&lt;xpath&gt;</code> (<code>--only-local</code> keeps required parents).</td>
+              </tr>
+              <tr data-cat="orm">
+                <th scope="row"><code>xml &lt;mod.xmlid&gt;</code></th>
+                <td>ORM &amp; views</td>
+                <td><code>--module</code></td>
+                <td>Full view or QWeb template inheritance tree (<code>&lt;record&gt;</code>, <code>inherit_id</code>, <code>t-call</code>, <code>&lt;xpath&gt;</code>). Exits <code>1</code> if not found.</td>
+              </tr>
+              <tr data-cat="orm">
+                <th scope="row"><code>actions &lt;model&gt;</code></th>
+                <td>ORM &amp; views</td>
+                <td><code>--module</code>, <code>--only-local</code></td>
+                <td><code>menuitem</code> breadcrumbs to <code>act_window</code>, <code>report</code>, <code>server</code>, and <code>client</code> actions (domain, context, QWeb template, OWL tag).</td>
+              </tr>
+              <tr data-cat="platform">
+                <th scope="row"><code>security &lt;model&gt;</code></th>
+                <td>Platform &amp; security</td>
+                <td><code>--module</code>, <code>--only-local</code></td>
+                <td>Unified ACLs (<code>ir.model.access.csv</code> &amp; Odoo 20 <code>ir.access.csv</code>), <code>ir.rule</code> record rules, and field <code>groups=</code>.</td>
+              </tr>
+              <tr data-cat="platform">
+                <th scope="row"><code>owl</code></th>
+                <td>Platform &amp; security</td>
+                <td><code>--module</code>, <code>--bundle</code>, <code>--symbol</code>, <code>--only-local</code></td>
+                <td>Asset bundles (<code>manifest['assets']</code>), OWL <code>Component</code> + <code>template_path</code>, registries, <code>patch()</code>, and client QWeb.</td>
+              </tr>
+              <tr data-cat="platform">
+                <th scope="row"><code>routes</code></th>
+                <td>Platform &amp; security</td>
+                <td><code>--module</code>, <code>--path</code>, <code>--only-local</code></td>
+                <td><code>@http.route</code> inventory, security flags (<code>public_auth</code>, <code>csrf_disabled</code>), and cross-addon collision detection.</td>
+              </tr>
+              <tr data-cat="platform">
+                <th scope="row"><code>automations</code></th>
+                <td>Platform &amp; security</td>
+                <td><code>--model</code>, <code>--module</code>, <code>--only-local</code></td>
+                <td>Inventory <code>ir.cron</code>, <code>mail.template</code>, <code>base.automation</code>, and <code>TransientModel</code> wizards.</td>
+              </tr>
+              <tr data-cat="platform">
+                <th scope="row"><code>config</code></th>
+                <td>Platform &amp; security</td>
+                <td><code>--module</code>, <code>--key</code>, <code>--only-local</code></td>
+                <td><code>ir.config_parameter</code> XML (secrets redacted), <code>res.config.settings</code> fields, and <code>get_param</code> / <code>set_param</code> calls.</td>
+              </tr>
+              <tr data-cat="verify">
+                <th scope="row"><code>verify &lt;module&gt;</code></th>
+                <td>Verify &amp; upgrade</td>
+                <td><code>--target</code>, <code>--format sarif</code></td>
+                <td>Single CI gate running <code>verify-refs</code> + <code>verify-views</code> (+ optional <code>check-compat</code>). Exits <code>1</code> on errors.</td>
+              </tr>
+              <tr data-cat="verify">
+                <th scope="row"><code>verify-refs &lt;module&gt;</code></th>
+                <td>Verify &amp; upgrade</td>
+                <td><code>--format sarif</code></td>
+                <td>2-phase XML/CSV reference &amp; undeclared-dep validator (incl. <code>groups=</code> / <code>t-groups=</code> with <code>!</code> / <code>-</code>). Exits <code>1</code> on errors.</td>
+              </tr>
+              <tr data-cat="verify">
+                <th scope="row"><code>verify-views &lt;module&gt;</code></th>
+                <td>Verify &amp; upgrade</td>
+                <td><code>--format sarif</code></td>
+                <td>Static <code>&lt;field name&gt;</code> and simple <code>&lt;xpath&gt;</code> target validator across <code>depends</code> closure + cross-model ancestors. Exits <code>1</code> on errors.</td>
+              </tr>
+              <tr data-cat="verify">
+                <th scope="row"><code>check-compat &lt;module&gt;</code></th>
+                <td>Verify &amp; upgrade</td>
+                <td><code>--target</code> (default <code>20.0</code>), <code>--format sarif</code></td>
+                <td>Deterministic Odoo 16–20 breaking-change audit plus <code>migrations/</code> script inventory. Exits <code>1</code> on errors.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="cmd-empty" class="empty-msg" hidden>No subcommands match that filter.</p>
+      </div>
+    </section>
+
+    <section id="recipes" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Workflows &amp; real output</h2>
+          <p>Each invocation replaces dozens of manual <code>grep</code> passes with one canonical structural map.</p>
+        </div>
+
+        <div class="tabs" data-tabs>
+          <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Common Odoo inspection recipes">
+            <button type="button" role="tab" id="rec-tab-field" aria-selected="true" focusgroupstart>Field &amp; bug trace</button>
+            <button type="button" role="tab" id="rec-tab-verify" aria-selected="false">CI verify gate</button>
+            <button type="button" role="tab" id="rec-tab-sec" aria-selected="false">Security &amp; routes</button>
+            <button type="button" role="tab" id="rec-tab-owl" aria-selected="false">OWL &amp; actions</button>
+            <button type="button" role="tab" id="rec-tab-mig" aria-selected="false">16→20 migration</button>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="rec-tab-field" tabindex="0">
+            <div class="panel-body">
+              <p>Locate overrides, cross-model reactive decorators (<code>&lt;rel&gt;.&lt;field&gt;</code>), and <code>super()</code> breaks in seconds.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="rec-code-field" aria-label="Copy field trace commands">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="rec-code-field">$ odoo-inspect --format text field stock.move.line.owner_id --only-local
+Field: stock.move.line.owner_id [only-local] | scanned 146 modules
+Reactive methods (4):
+  - [custom_stock] [local] def _compute_available_lot_ids (.../models/stock_lot.py:383) [decorator(location_dest_id.owner_id), ...]
+Cross-model reactive methods (3):
+  - [custom_iw] [local] stock.picking.def _compute_inter_warehouse_owner_warning (.../models/stock_picking.py:69) [decorator(move_line_ids.owner_id)]
+
+$ odoo-inspect --format text method stock.picking.action_confirm --only-local</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="rec-tab-verify" hidden="until-found">
+            <div class="panel-body">
+              <p>Run references, view/xpath validation, and compatibility checks in one deterministic gate.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="rec-code-verify" aria-label="Copy verify gate output">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="rec-code-verify">$ odoo-inspect --format text verify agent_goal --target 20.0
+verify agent_goal: OK (refs=OK, views=OK | compat(20.0)=OK)
+
+verify-refs agent_goal: OK (scanned=12, phase2=false, refs=34, models=30, missing=0, undeclared_deps=0, dynamic=0)
+
+verify-views agent_goal: OK (scanned=12, views=12, fields=121, xpaths=2, complex_skipped=0, missing_fields=0, missing_xpaths=0)
+
+check-compat agent_goal -&gt; 20.0: OK (errors=0, warnings=0, migrations=0)</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="rec-tab-sec" hidden="until-found">
+            <div class="panel-body">
+              <p>Audit ACL rows (Odoo 16–20), record rules, field <code>groups=</code>, HTTP endpoints, and config keys together.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="rec-code-sec" aria-label="Copy security audit commands">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="rec-code-sec">odoo-inspect --format text security agent.approval --only-local
+odoo-inspect --format text routes --only-local
+odoo-inspect --format text config --only-local
+odoo-inspect --format text verify-refs my_module</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="rec-tab-owl" hidden="until-found">
+            <div class="panel-body">
+              <p>Map asset bundles, OWL components, linked QWeb templates, registries, patches, and menu-to-action entrypoints.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="rec-code-owl" aria-label="Copy OWL inspection commands">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="rec-code-owl">odoo-inspect --format text owl --only-local
+odoo-inspect --format text owl --bundle web.assets_backend --symbol Board --only-local
+odoo-inspect --format text actions agent.goal --only-local
+odoo-inspect --format text xml my_module.my_report_template</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="rec-tab-mig" hidden="until-found">
+            <div class="panel-body">
+              <p>Spot Odoo 16–20 breaking changes and existing <code>migrations/</code> scripts before opening the editor.</p>
+              <div class="code-box copyable">
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="rec-code-mig" aria-label="Copy migration audit commands">
+                    <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+                <pre tabindex="0"><code id="rec-code-mig">odoo-inspect --format text env
+odoo-inspect --format text check-compat my_module --target 20.0
+odoo-inspect --format text verify my_module --target 20.0</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ci" class="section section-alt">
+      <div class="container">
+        <div class="two-col">
+          <div>
+            <h2>Workspace resolution</h2>
+            <p class="muted">First match wins — run straight from your addon repository with zero flags:</p>
+            <ol class="cascade-list">
+              <li><strong>Explicit flags</strong> — <code>--addons-path</code>, <code>--odoo-src</code>, <code>--config &lt;odoo.conf&gt;</code>.</li>
+              <li><strong><code>odoo.conf</code> discovery</strong> — walks up for <code>odoo.conf</code>, <code>odoo/auto/odoo.conf</code>, or <code>config/odoo.conf</code> and remaps Doodba <code>/opt/odoo/</code> paths automatically.</li>
+              <li><strong><code>odools.toml</code></strong> — reads <code>odoo_path</code> and <code>addons_paths</code> when present.</li>
+              <li><strong>Doodba &amp; local fallback</strong> — inspects <code>odoo/auto/addons</code>, <code>odoo/custom/src/addons.yaml</code>, or sibling addon directories.</li>
+            </ol>
+
+            <h3>Output formats</h3>
+            <ul class="format-list">
+              <li><code>--format json</code> — pretty-printed JSON with canonical <code>path</code>, relative <code>file</code>, and <code>is_local</code>.</li>
+              <li><code>--format json-compact</code> — single-line JSON for lower LLM token usage.</li>
+              <li><code>--format text</code> — concise summary with <code>path:line</code> and <code>[local]</code> markers.</li>
+              <li><code>--format sarif</code> — SARIF 2.1.0 for GitHub Code Scanning (<code>verify*</code> &amp; <code>check-compat</code>).</li>
+            </ul>
+          </div>
+
+          <div>
+            <h2>GitHub Actions (SARIF)</h2>
+            <p class="muted">Surface missing XML references, broken XPaths, and Odoo 16–20 compat errors directly in pull requests.</p>
+            <div class="code-box copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-sarif-ci" aria-label="Copy GitHub Actions SARIF workflow">
+                  <svg class="icon-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="2"/>
+                    <path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <svg class="icon-check" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-sarif-ci">- name: Install odoo-inspect
+  run: curl -fsSL https://antoniodavid.github.io/odoo-inspect/install.sh | sh
+- name: Static Odoo verification
+  run: |
+    ~/.local/bin/odoo-inspect --root . --format sarif \
+      verify my_module --target 20.0 &gt; results.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: results.sarif</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="matrix-block">
+          <h3>Odoo 16–20 support matrix</h3>
+          <div tabindex="0" role="region" aria-labelledby="matrix-caption" class="table-wrapper">
+            <table class="data-table matrix-table">
+              <caption id="matrix-caption" class="sr-only">Feature support matrix across Odoo 16, 17, 18, 19, and 20</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Capability</th>
+                  <th scope="col">16</th>
+                  <th scope="col">17</th>
+                  <th scope="col">18</th>
+                  <th scope="col">19</th>
+                  <th scope="col">20</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Core layout (<code>models.py</code> / <code>odoo/orm/</code>)</th>
+                  <td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">ACLs (<code>ir.model.access.csv</code> / <code>ir.access.csv</code>)</th>
+                  <td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Views (<code>&lt;tree&gt;</code> / <code>&lt;list&gt;</code>, <code>attrs=</code> / <code>states=</code>)</th>
+                  <td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Constraints (<code>_sql_constraints</code> / <code>models.Constraint</code>)</th>
+                  <td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">OWL &amp; <code>manifest['assets']</code> (<code>owl</code> + <code>check-compat</code>)</th>
+                  <td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>verify-refs</code> XML <code>groups=</code> (<code>!</code> / <code>-</code> negation)</th>
+                  <td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>MIT License — Copyright (c) 2026 Antonio David Ruban</p>
+      <div class="footer-links">
+        <a href="llms.txt">llms.txt</a>
+        <a href="llms-full.txt">llms-full.txt</a>
+        <a href="SKILL.md">SKILL.md</a>
+        <a href="install.sh">install.sh</a>
+        <a href="https://github.com/antoniodavid/odoo-inspect" rel="noopener">GitHub</a>
+        <a href="https://github.com/antoniodavid/odoo-inspect/releases" rel="noopener">Releases</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

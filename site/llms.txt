@@ -1,0 +1,61 @@
+# odoo-inspect
+
+> Fast, 100% static, read-only Rust CLI for deterministic inspection of Odoo 16–20 codebases — zero PostgreSQL, zero daemon, zero upfront MCP schema overhead for AI coding agents.
+
+## Agent Setup (Execute Steps 1–3)
+
+1. Install the binary (checks SHA-256 on Linux x86_64 and macOS arm64/x86_64; falls back to `cargo install` if needed):
+   ```bash
+   command -v odoo-inspect >/dev/null 2>&1 || curl -fsSL https://antoniodavid.github.io/odoo-inspect/install.sh | sh
+   ```
+   Cargo fallback: `cargo install --git https://github.com/antoniodavid/odoo-inspect`
+
+2. Install the Agent Skill for your environment:
+   - Via Agent Skills CLI:
+     ```bash
+     npx skills add antoniodavid/odoo-inspect
+     ```
+   - Or download `SKILL.md` directly to your harness skill directory:
+     - Project-local (OpenCode / Antigravity / Codex / generic): `.agents/skills/odoo-inspect/SKILL.md`
+     - OpenCode global: `~/.config/opencode/skills/odoo-inspect/SKILL.md`
+     - Claude Code global: `~/.claude/skills/odoo-inspect/SKILL.md`
+     ```bash
+     curl -fsSL https://antoniodavid.github.io/odoo-inspect/SKILL.md -o SKILL.md
+     ```
+
+3. Verify from an Odoo addon repository:
+   ```bash
+   odoo-inspect --version
+   odoo-inspect --format text env
+   ```
+
+## Quick-Start Cheatsheet
+
+Run directly inside the addon repository (auto-detects `odoo.conf` with Doodba `/opt/odoo/` remaps, `odools.toml`, `addons.yaml`, and `odoo/release.py`):
+
+- `odoo-inspect --format text env` — version, edition, Doodba remaps, manifest/branch discrepancies
+- `odoo-inspect --format text deps <module>` — topological `depends`, reverse dependents, `auto_install` bridges
+- `odoo-inspect --format text model <model> --only-local` — `_inherit` chain, fields, methods, constraints, ACLs
+- `odoo-inspect --format text field <model.field> --only-local` — overrides, same-model/cross-model reactives, view usages
+- `odoo-inspect --format text method <model.method> --only-local` — override chain and `super()` break detection
+- `odoo-inspect --format text views <model> --only-local` — view trees by type (keeps parent chains)
+- `odoo-inspect --format text security <model> --only-local` — ACLs (v16–v20 `ir.access.csv`), `ir.rule`, field `groups=`
+- `odoo-inspect --format text actions <model> --only-local` — `menuitem` breadcrumbs to actions/reports
+- `odoo-inspect --format text owl --only-local` — asset bundles, OWL components + templates, registries, patches
+- `odoo-inspect --format text routes --only-local` — `@http.route` inventory, security flags, collisions
+- `odoo-inspect --format text automations --only-local` — `ir.cron`, `mail.template`, `base.automation`, wizards
+- `odoo-inspect --format text config --only-local` — `ir.config_parameter`, settings fields, `get_param`/`set_param`
+- `odoo-inspect --format text xml <mod.xmlid>` — full view/QWeb inheritance tree
+- `odoo-inspect --format text check-compat <module> --target 20.0` — breaking-change audit (`exit 1` on errors)
+- `odoo-inspect --format text verify <module> [--target 20.0]` — combined `verify-refs` + `verify-views` (+ `check-compat`) gate
+- `odoo-inspect init-odools` — print `odools.toml` resolved from current workspace
+
+Trust canonical `path:line` entries returned by `odoo-inspect` and open only those lines to inspect business logic.
+
+## Docs & Resources
+
+- [Agent Skill (SKILL.md)](https://antoniodavid.github.io/odoo-inspect/SKILL.md): Full agent instructions and task recipes
+- [Full Reference (llms-full.txt)](https://antoniodavid.github.io/odoo-inspect/llms-full.txt): All 18 subcommands, flags, exit codes, formats, real outputs, SARIF CI
+- [Installer Script (install.sh)](https://antoniodavid.github.io/odoo-inspect/install.sh): POSIX installer with SHA-256 verification and Cargo fallback
+- [Documentation Site](https://antoniodavid.github.io/odoo-inspect/): Interactive reference, tabs, filters, and copyable prompts
+- [GitHub Repository](https://github.com/antoniodavid/odoo-inspect): Source, issues, and releases
