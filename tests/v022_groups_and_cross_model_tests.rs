@@ -1,8 +1,10 @@
 use odoo_inspect::graph::ModuleGraph;
+#[cfg(unix)]
 use odoo_inspect::symbol_cmd::inspect_field;
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
 use odoo_inspect::xml_index::verify_refs;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use tempfile::tempdir;
@@ -84,7 +86,11 @@ fn verify_refs_validates_groups_attributes_in_views_and_qweb() {
     let vr = verify_refs(&graph, "my_mod").unwrap();
 
     assert!(!vr.ok);
-    let missing_vals: Vec<&str> = vr.missing_refs.iter().map(|f| f.ref_value.as_str()).collect();
+    let missing_vals: Vec<&str> = vr
+        .missing_refs
+        .iter()
+        .map(|f| f.ref_value.as_str())
+        .collect();
     assert!(
         missing_vals.contains(&"base.nonexistent_group"),
         "expected base.nonexistent_group in missing_refs: {missing_vals:?}"
@@ -108,6 +114,7 @@ fn verify_refs_validates_groups_attributes_in_views_and_qweb() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn field_detects_cross_model_reactive_decorators() {
     let tmp = tempdir().unwrap();

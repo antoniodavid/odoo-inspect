@@ -133,7 +133,10 @@ fn verify_refs_distinguishes_missing_undeclared_and_dynamic_refs() {
     assert_eq!(report.missing_refs.len(), 1);
     assert_eq!(report.missing_refs[0].ref_value, "missing_mod.nope");
     assert_eq!(report.undeclared_dependencies.len(), 1);
-    assert_eq!(report.undeclared_dependencies[0].ref_value, "other_mod.other_tpl");
+    assert_eq!(
+        report.undeclared_dependencies[0].ref_value,
+        "other_mod.other_tpl"
+    );
     assert_eq!(report.dynamic_refs.len(), 1);
 }
 
@@ -142,7 +145,10 @@ fn verify_refs_skips_phase2_when_all_refs_resolve_in_depends_closure() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
     write_file(
         &root.join("base/models/partner.py"),
         "from odoo import models\nclass Partner(models.Model):\n    _name = 'res.partner'\n",
@@ -151,7 +157,10 @@ fn verify_refs_skips_phase2_when_all_refs_resolve_in_depends_closure() {
         &root.join("unrelated/__manifest__.py"),
         "{'name': 'Unrelated', 'depends': ['base'], 'data': ['views/bad.xml']}",
     );
-    write_file(&root.join("unrelated/views/bad.xml"), "<odoo><not-closed></odoo>");
+    write_file(
+        &root.join("unrelated/views/bad.xml"),
+        "<odoo><not-closed></odoo>",
+    );
     write_file(
         &root.join("clean_mod/__manifest__.py"),
         "{'name': 'Clean', 'depends': ['base'], 'data': ['views/ok.xml']}",
@@ -181,7 +190,10 @@ fn groups_model_views_by_type_with_multilevel_extensions() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
     write_file(
         &root.join("m_base/__manifest__.py"),
         "{'name': 'M Base', 'depends': ['base'], 'data': ['views/v.xml']}",
@@ -245,7 +257,10 @@ fn groups_model_views_by_type_with_multilevel_extensions() {
     assert_eq!(report.base_views_count, 2);
     assert_eq!(report.by_type["form"].len(), 1);
     assert_eq!(report.by_type["list"].len(), 1);
-    assert_eq!(report.by_type["form"][0].extensions[0].xmlid, "m_ext1.item_form_ext1");
+    assert_eq!(
+        report.by_type["form"][0].extensions[0].xmlid,
+        "m_ext1.item_form_ext1"
+    );
     assert_eq!(
         report.by_type["form"][0].extensions[0].children[0].xmlid,
         "m_ext2.item_form_ext2"

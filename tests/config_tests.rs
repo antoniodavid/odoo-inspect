@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use odoo_inspect::config_cmd::{inspect_config, ConfigQuery};
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
@@ -103,7 +105,8 @@ class Service:
     assert!(report
         .occurrences
         .iter()
-        .all(|o| !o.path.contains("auto/addons") && o.path.starts_with(local_repo_canon.to_str().unwrap())));
+        .all(|o| !o.path.contains("auto/addons")
+            && o.path.starts_with(local_repo_canon.to_str().unwrap())));
 
     let ep_xml = report
         .occurrences
@@ -118,7 +121,9 @@ class Service:
         .find(|o| o.key == "my_cfg.api_token" && o.kind == "xml_record")
         .unwrap();
     assert_eq!(tok_xml.detail.as_deref(), Some("<redacted>"));
-    assert!(!serde_json::to_string(&report).unwrap().contains("super-secret-123"));
+    assert!(!serde_json::to_string(&report)
+        .unwrap()
+        .contains("super-secret-123"));
 
     assert!(report
         .occurrences

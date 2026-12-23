@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::owl_cmd::{inspect_owl, OwlQuery};
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
@@ -136,7 +138,9 @@ patch(ListController.prototype, {
         .filter(|a| a.bundle == "web.assets_backend")
         .collect();
     assert_eq!(backend_assets.len(), 2);
-    assert!(backend_assets.iter().any(|a| a.directive == "append" && a.spec == "my_ui/static/src/**/*"));
+    assert!(backend_assets
+        .iter()
+        .any(|a| a.directive == "append" && a.spec == "my_ui/static/src/**/*"));
     assert!(backend_assets.iter().any(|a| {
         a.directive == "before"
             && a.target.as_deref() == Some("web/static/src/core/list.js")
@@ -162,11 +166,15 @@ patch(ListController.prototype, {
     assert_eq!(report.patches[0].target, "ListController.prototype");
 
     assert_eq!(report.templates.len(), 2);
-    assert!(report.templates.iter().any(|t| t.t_name.as_deref() == Some("my_ui.GoalBoard")));
     assert!(report
         .templates
         .iter()
-        .any(|t| t.t_inherit.as_deref() == Some("web.ListView") && t.t_inherit_mode.as_deref() == Some("extension")));
+        .any(|t| t.t_name.as_deref() == Some("my_ui.GoalBoard")));
+    assert!(report
+        .templates
+        .iter()
+        .any(|t| t.t_inherit.as_deref() == Some("web.ListView")
+            && t.t_inherit_mode.as_deref() == Some("extension")));
 
     // Filter by bundle
     let by_bundle = inspect_owl(

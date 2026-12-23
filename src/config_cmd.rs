@@ -254,8 +254,18 @@ fn scan_module_config(graph: &ModuleGraph, mod_name: &str) -> Vec<ConfigParamOcc
                 .filter(|c| c.is_element() && c.tag_name().name() == "field")
             {
                 match ch.attribute("name").unwrap_or("") {
-                    "key" => key = ch.text().map(|t| t.trim().to_string()).filter(|s| !s.is_empty()),
-                    "value" => value = ch.text().map(|t| t.trim().to_string()).filter(|s| !s.is_empty()),
+                    "key" => {
+                        key = ch
+                            .text()
+                            .map(|t| t.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                    }
+                    "value" => {
+                        value = ch
+                            .text()
+                            .map(|t| t.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                    }
                     _ => {}
                 }
             }
@@ -316,7 +326,10 @@ fn scan_module_config(graph: &ModuleGraph, mod_name: &str) -> Vec<ConfigParamOcc
     out
 }
 
-pub fn inspect_config(graph: &ModuleGraph, query: &ConfigQuery<'_>) -> Result<ConfigReport, String> {
+pub fn inspect_config(
+    graph: &ModuleGraph,
+    query: &ConfigQuery<'_>,
+) -> Result<ConfigReport, String> {
     let module_names: Vec<String> = if let Some(scope) = query.scope_module {
         graph
             .deps_report(scope)?

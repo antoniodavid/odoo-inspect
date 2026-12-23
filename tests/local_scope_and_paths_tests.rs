@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use odoo_inspect::env_cmd::build_env_report;
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::model_cmd::{inspect_model, ModelQuery};
@@ -219,8 +221,16 @@ class StockMove(models.Model):
     symlink(core_addons.join("stock"), auto_addons.join("stock")).unwrap();
     symlink(ext_repo.join("oca_other"), auto_addons.join("oca_other")).unwrap();
     symlink(ext_repo.join("oca_mid"), auto_addons.join("oca_mid")).unwrap();
-    symlink(local_repo.join("custom_stock"), auto_addons.join("custom_stock")).unwrap();
-    symlink(local_repo.join("legacy_mod"), auto_addons.join("legacy_mod")).unwrap();
+    symlink(
+        local_repo.join("custom_stock"),
+        auto_addons.join("custom_stock"),
+    )
+    .unwrap();
+    symlink(
+        local_repo.join("legacy_mod"),
+        auto_addons.join("legacy_mod"),
+    )
+    .unwrap();
     symlink(local_repo.join("ok_mod"), auto_addons.join("ok_mod")).unwrap();
 
     // Doodba odoo.conf pointing to auto/addons
@@ -300,7 +310,11 @@ fn canonical_paths_resolve_symlinks_and_tag_is_local() {
         },
     )
     .unwrap();
-    let core_c = model.contributions.iter().find(|c| c.module == "stock").unwrap();
+    let core_c = model
+        .contributions
+        .iter()
+        .find(|c| c.module == "stock")
+        .unwrap();
     let local_c = model
         .contributions
         .iter()
@@ -317,7 +331,11 @@ fn canonical_paths_resolve_symlinks_and_tag_is_local() {
 
     // field
     let field = inspect_field(&graph, "stock.move.owner_id", None, false).unwrap();
-    let core_d = field.definitions.iter().find(|d| d.module == "stock").unwrap();
+    let core_d = field
+        .definitions
+        .iter()
+        .find(|d| d.module == "stock")
+        .unwrap();
     let local_d = field
         .definitions
         .iter()
@@ -334,13 +352,17 @@ fn canonical_paths_resolve_symlinks_and_tag_is_local() {
     assert!(!method.overrides[0].is_local);
     assert!(method.overrides[1].is_local);
     assert!(!method.overrides[0].path.contains("auto/addons"));
-    assert!(method.overrides[1].path.starts_with(local_repo_canon.to_str().unwrap()));
+    assert!(method.overrides[1]
+        .path
+        .starts_with(local_repo_canon.to_str().unwrap()));
 
     // views
     let views = inspect_model_views(&graph, "stock.picking", None, false).unwrap();
     let form_base = &views.by_type["form"][0];
     assert!(!form_base.is_local);
-    assert!(form_base.path.starts_with(core_stock_canon.to_str().unwrap()));
+    assert!(form_base
+        .path
+        .starts_with(core_stock_canon.to_str().unwrap()));
     let mid = form_base
         .extensions
         .iter()
@@ -349,7 +371,9 @@ fn canonical_paths_resolve_symlinks_and_tag_is_local() {
     assert!(!mid.is_local);
     assert!(mid.path.starts_with(ext_repo_canon.to_str().unwrap()));
     assert!(mid.children[0].is_local);
-    assert!(mid.children[0].path.starts_with(local_repo_canon.to_str().unwrap()));
+    assert!(mid.children[0]
+        .path
+        .starts_with(local_repo_canon.to_str().unwrap()));
 
     // security
     let sec = inspect_security(&graph, "stock.move", None, false).unwrap();
@@ -362,7 +386,9 @@ fn canonical_paths_resolve_symlinks_and_tag_is_local() {
     assert!(!core_acl.is_local);
     assert!(local_acl.is_local);
     assert!(!local_acl.path.contains("auto/addons"));
-    assert!(local_acl.path.starts_with(local_repo_canon.to_str().unwrap()));
+    assert!(local_acl
+        .path
+        .starts_with(local_repo_canon.to_str().unwrap()));
 
     // xml
     let xml = inspect_xml_chain(&graph, "oca_mid.view_form_mid", None).unwrap();
@@ -370,7 +396,9 @@ fn canonical_paths_resolve_symlinks_and_tag_is_local() {
     assert!(!tgt.is_local);
     assert!(tgt.path.starts_with(ext_repo_canon.to_str().unwrap()));
     assert!(xml.descendants[0].is_local);
-    assert!(xml.descendants[0].path.starts_with(local_repo_canon.to_str().unwrap()));
+    assert!(xml.descendants[0]
+        .path
+        .starts_with(local_repo_canon.to_str().unwrap()));
 
     // verify-refs
     let vr = verify_refs(&graph, "custom_stock").unwrap();
@@ -468,7 +496,10 @@ fn field_and_security_and_model_only_local_filter_cleanly() {
     assert!(field.reactive_methods[0].is_local);
     assert_eq!(field.view_usages.len(), 1);
     assert!(field.view_usages[0].is_local);
-    assert_eq!(field.view_usages[0].xmlid, "custom_stock.view_move_form_local");
+    assert_eq!(
+        field.view_usages[0].xmlid,
+        "custom_stock.view_move_form_local"
+    );
 
     // security
     let sec = inspect_security(&graph, "stock.move", None, true).unwrap();

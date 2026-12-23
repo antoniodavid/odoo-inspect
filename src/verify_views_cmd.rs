@@ -44,16 +44,7 @@ type NodeSet = BTreeSet<(String, String)>;
 type FieldCache = BTreeMap<String, Option<BTreeMap<String, Option<String>>>>;
 
 const CHECKED_XPATH_TAGS: &[&str] = &[
-    "field",
-    "page",
-    "button",
-    "group",
-    "filter",
-    "notebook",
-    "sheet",
-    "header",
-    "footer",
-    "div",
+    "field", "page", "button", "group", "filter", "notebook", "sheet", "header", "footer", "div",
 ];
 
 const CHECKED_SHORTHAND_TAGS: &[&str] = &["field", "page", "button", "group", "filter", "notebook"];
@@ -135,10 +126,16 @@ fn scan_module_views(graph: &ModuleGraph, mod_name: &str) -> Vec<ScannedView> {
                             if el.attribute("position") == Some("attributes") {
                                 continue;
                             }
-                            if let Some(n) = el.attribute("name").map(str::trim).filter(|s| !s.is_empty()) {
+                            if let Some(n) = el
+                                .attribute("name")
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                            {
                                 nodes.insert((tag.to_string(), n.to_string()));
                             }
-                            if let Some(id) = el.attribute("id").map(str::trim).filter(|s| !s.is_empty()) {
+                            if let Some(id) =
+                                el.attribute("id").map(str::trim).filter(|s| !s.is_empty())
+                            {
                                 nodes.insert((tag.to_string(), id.to_string()));
                             }
                         }
@@ -219,10 +216,15 @@ fn extract_simple_xpath_target(expr: &str) -> Option<(String, String)> {
         return None;
     }
     let val_part = inner.strip_prefix("@name=")?.trim();
-    let val = if let Some(v) = val_part.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+    let val = if let Some(v) = val_part
+        .strip_prefix('\'')
+        .and_then(|s| s.strip_suffix('\''))
+    {
         v
     } else {
-        val_part.strip_prefix('"').and_then(|s| s.strip_suffix('"'))?
+        val_part
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))?
     };
     if val.is_empty() || val.contains('\'') || val.contains('"') {
         return None;
@@ -262,7 +264,9 @@ fn extract_xpath_field_hops(expr: &str) -> Vec<String> {
 
 fn is_ignored_setting_field(model: &str, fname: &str) -> bool {
     model == "res.config.settings"
-        && (fname.starts_with("module_") || fname.starts_with("group_") || fname.starts_with("default_"))
+        && (fname.starts_with("module_")
+            || fname.starts_with("group_")
+            || fname.starts_with("default_"))
 }
 
 struct CheckCtx<'a> {
@@ -291,11 +295,7 @@ impl<'a> CheckCtx<'a> {
     }
 }
 
-fn walk_arch_node(
-    node: Node<'_, '_>,
-    current_model: &str,
-    ctx: &mut CheckCtx<'_>,
-) {
+fn walk_arch_node(node: Node<'_, '_>, current_model: &str, ctx: &mut CheckCtx<'_>) {
     let tag = node.tag_name().name();
     if tag == "templates" {
         return;
@@ -309,7 +309,10 @@ fn walk_arch_node(
         if let Some((target_tag, target_name)) = extract_simple_xpath_target(expr) {
             if CHECKED_XPATH_TAGS.contains(&target_tag.as_str()) {
                 *ctx.xpaths_checked += 1;
-                if !ctx.other_nodes.contains(&(target_tag.clone(), target_name.clone())) {
+                if !ctx
+                    .other_nodes
+                    .contains(&(target_tag.clone(), target_name.clone()))
+                {
                     ctx.missing_xpath_targets.push(ViewFinding {
                         view_xmlid: ctx.view_xmlid.to_string(),
                         model: ctx.root_model.to_string(),
@@ -368,10 +371,17 @@ fn walk_arch_node(
     }
 
     if let Some(position) = node.attribute("position") {
-        if let Some(name) = node.attribute("name").map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(name) = node
+            .attribute("name")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             if CHECKED_SHORTHAND_TAGS.contains(&tag) {
                 *ctx.xpaths_checked += 1;
-                if !ctx.other_nodes.contains(&(tag.to_string(), name.to_string())) {
+                if !ctx
+                    .other_nodes
+                    .contains(&(tag.to_string(), name.to_string()))
+                {
                     ctx.missing_xpath_targets.push(ViewFinding {
                         view_xmlid: ctx.view_xmlid.to_string(),
                         model: ctx.root_model.to_string(),
@@ -387,7 +397,9 @@ fn walk_arch_node(
                 }
             }
             if tag == "field" && !is_ignored_setting_field(current_model, name) {
-                let exists = ctx.fields_for(current_model).map(|fmap| fmap.contains_key(name));
+                let exists = ctx
+                    .fields_for(current_model)
+                    .map(|fmap| fmap.contains_key(name));
                 if let Some(found) = exists {
                     *ctx.fields_checked += 1;
                     if !found {
@@ -424,9 +436,15 @@ fn walk_arch_node(
     }
 
     if tag == "field" {
-        if let Some(fname) = node.attribute("name").map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(fname) = node
+            .attribute("name")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             if !is_ignored_setting_field(current_model, fname) {
-                let exists = ctx.fields_for(current_model).map(|fmap| fmap.contains_key(fname));
+                let exists = ctx
+                    .fields_for(current_model)
+                    .map(|fmap| fmap.contains_key(fname));
                 if let Some(found) = exists {
                     *ctx.fields_checked += 1;
                     if !found {

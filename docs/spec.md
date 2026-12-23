@@ -17,7 +17,7 @@ Fast, **100% static**, read-only Rust CLI that answers deterministic structural 
 3. Doodba layout: `<doodba_root>/odoo/auto/addons` and/or `<doodba_root>/odoo/custom/src/addons.yaml` (commented entries ignored) plus core `<doodba_root>/odoo/custom/src/odoo/{addons,odoo/addons}`.
 4. Generic fallback: `--root` and its immediate subdirectories containing `__manifest__.py` (emitting a warning if no core `odoo/release.py` is located).
 
-## Subcommands (v0.4.0 — 16 Commands)
+## Subcommands (v0.5.0 — 18 Commands)
 
 All report items include canonical resolved `path` (following Doodba `auto/addons` symlinks), backward-compatible relative `file`, and `is_local` relative to `--root`. `model`, `field`, `method`, `views`, and `security` support `--only-local`.
 
@@ -61,3 +61,8 @@ All report items include canonical resolved `path` (following Doodba `auto/addon
 - [x] Slice 18 — `automations` (`ir.cron`, `mail.template`, `base.automation`, `TransientModel` wizards)
 - [x] Slice 19 — `check-compat <module> --target <series>` (deterministic Odoo 16–20 rules + `migrations/` inventory)
 - [x] Slice 20 — `config` (`ir.config_parameter` inventory with secret redaction) & release `0.4.0`
+
+### v0.5
+- [x] Slice 22 — `verify <module>` meta-command, `--format json-compact`, and `--format sarif` (SARIF 2.1.0)
+- [x] Slice 23 — `odools.toml` discovery, `init-odools`, and fast `--only-local` `field` scan
+- [x] Slice 24 — `#[cfg(unix)]` test guards, real-binary CLI E2E suite, CI/release workflows, and public `v0.5.0` docs

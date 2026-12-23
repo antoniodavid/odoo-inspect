@@ -155,7 +155,12 @@ pub fn render_env_text(report: &EnvReport) -> String {
     if !report.remappings.is_empty() {
         lines.push("Remappings:".to_string());
         for r in &report.remappings {
-            lines.push(format!("  - {} -> {} ({})", r.from, r.to.display(), r.reason));
+            lines.push(format!(
+                "  - {} -> {} ({})",
+                r.from,
+                r.to.display(),
+                r.reason
+            ));
         }
     }
     lines.push(format!(
@@ -212,7 +217,11 @@ fn detect_git_branch(root: &Path) -> Option<String> {
         return None;
     }
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if s.is_empty() { None } else { Some(s) }
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
 }
 
 fn detect_edition(ws: &ResolvedWorkspace) -> (String, bool) {
@@ -253,7 +262,12 @@ fn detect_edition(ws: &ResolvedWorkspace) -> (String, bool) {
     if !enterprise_active {
         for dir in checked_roots {
             let ent = dir.join("enterprise");
-            if ent.is_dir() && ent.read_dir().map(|mut d| d.next().is_some()).unwrap_or(false) {
+            if ent.is_dir()
+                && ent
+                    .read_dir()
+                    .map(|mut d| d.next().is_some())
+                    .unwrap_or(false)
+            {
                 enterprise_inactive = true;
                 break;
             }

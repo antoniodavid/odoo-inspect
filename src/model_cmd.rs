@@ -151,14 +151,22 @@ pub fn inspect_model_in_modules(
 
     contributions.sort_by_key(|c| {
         (
-            graph.order_index.get(&c.module).copied().unwrap_or(usize::MAX),
+            graph
+                .order_index
+                .get(&c.module)
+                .copied()
+                .unwrap_or(usize::MAX),
             c.file.clone(),
             c.line,
         )
     });
     acl_rows.sort_by_key(|a| {
         (
-            graph.order_index.get(&a.module).copied().unwrap_or(usize::MAX),
+            graph
+                .order_index
+                .get(&a.module)
+                .copied()
+                .unwrap_or(usize::MAX),
             a.file.clone(),
             a.line,
         )
@@ -255,9 +263,7 @@ pub fn collect_model_schemas(
                     for m in cls_models {
                         let mut schema = ModelSchema::default();
                         for f in &fields {
-                            schema
-                                .fields
-                                .insert(f.name.clone(), f.comodel_name.clone());
+                            schema.fields.insert(f.name.clone(), f.comodel_name.clone());
                         }
                         if model_name.as_deref() == Some(m.as_str()) {
                             for inh in &inherits {
@@ -458,7 +464,12 @@ pub fn collect_cross_model_reactives(
 
     let targets: Vec<(String, PathBuf)> = module_names
         .iter()
-        .filter_map(|n| graph.modules.get(n).map(|m| (m.name.clone(), m.path.clone())))
+        .filter_map(|n| {
+            graph
+                .modules
+                .get(n)
+                .map(|m| (m.name.clone(), m.path.clone()))
+        })
         .collect();
     let needle = format!(".{field}");
 
@@ -579,7 +590,12 @@ fn scan_module_models(
             .unwrap_or(&py_file)
             .to_string_lossy()
             .replace('\\', "/");
-        results.extend(parse_model_contributions(mod_name, &rel, &src, target_model));
+        results.extend(parse_model_contributions(
+            mod_name,
+            &rel,
+            &src,
+            target_model,
+        ));
     }
     results
 }
@@ -783,12 +799,14 @@ fn read_class_model_meta(
                 let mut dc = rhs.walk();
                 for pair in rhs.named_children(&mut dc) {
                     if pair.kind() == "pair" {
-                        if let (Some(k), Some(v)) =
-                            (pair.child_by_field_name("key"), pair.child_by_field_name("value"))
-                        {
-                            if let (Some(ks), Some(vs)) =
-                                (extract_string_literal(k, src), extract_string_literal(v, src))
-                            {
+                        if let (Some(k), Some(v)) = (
+                            pair.child_by_field_name("key"),
+                            pair.child_by_field_name("value"),
+                        ) {
+                            if let (Some(ks), Some(vs)) = (
+                                extract_string_literal(k, src),
+                                extract_string_literal(v, src),
+                            ) {
                                 delegates.push((ks, vs));
                             }
                         }
@@ -845,9 +863,10 @@ fn read_class_members(
                 if assign.kind() != "assignment" {
                     continue;
                 }
-                let (Some(lhs), Some(rhs)) =
-                    (assign.child_by_field_name("left"), assign.child_by_field_name("right"))
-                else {
+                let (Some(lhs), Some(rhs)) = (
+                    assign.child_by_field_name("left"),
+                    assign.child_by_field_name("right"),
+                ) else {
                     continue;
                 };
                 let Ok(attr_name) = lhs.utf8_text(src) else {
@@ -884,7 +903,11 @@ fn parse_method(
     decorator_targets: Vec<String>,
     src: &[u8],
 ) -> Option<MethodInfo> {
-    let name = def.child_by_field_name("name")?.utf8_text(src).ok()?.to_string();
+    let name = def
+        .child_by_field_name("name")?
+        .utf8_text(src)
+        .ok()?
+        .to_string();
     let params = def
         .child_by_field_name("parameters")
         .and_then(|n| n.utf8_text(src).ok())
@@ -987,7 +1010,9 @@ fn parse_field(name: &str, field_type: &str, call: Node<'_>, src: &[u8]) -> Fiel
         let mut positional_idx = 0;
         for arg in args.named_children(&mut cursor) {
             if arg.kind() == "keyword_argument" {
-                let Some(k) = arg.child_by_field_name("name").and_then(|n| n.utf8_text(src).ok())
+                let Some(k) = arg
+                    .child_by_field_name("name")
+                    .and_then(|n| n.utf8_text(src).ok())
                 else {
                     continue;
                 };
@@ -1081,9 +1106,8 @@ fn scan_module_acls(
             continue;
         };
         let headers: Vec<&str> = header_line.split(',').map(|s| s.trim()).collect();
-        let col_idx = |names: &[&str]| -> Option<usize> {
-            headers.iter().position(|h| names.contains(h))
-        };
+        let col_idx =
+            |names: &[&str]| -> Option<usize> { headers.iter().position(|h| names.contains(h)) };
         let id_i = col_idx(&["id"]);
         // Odoo 16-19 uses model_id:id / model_id/id with model_<underscored>; Odoo 20 ir.access.csv uses model_id with dotted name
         let model_i = col_idx(&["model_id:id", "model_id/id", "model_id"]);
@@ -1121,11 +1145,18 @@ fn scan_module_acls(
                 .unwrap_or("")
                 .to_string();
             let permissions = if let Some(oi) = op_i {
-                let op = cols.get(oi).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_default();
+                let op = cols
+                    .get(oi)
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .unwrap_or_default();
                 format!(
                     "{}{}{}{}",
                     if op.contains('r') { 'r' } else { '-' },
-                    if op.contains('w') || op.contains('u') { 'w' } else { '-' },
+                    if op.contains('w') || op.contains('u') {
+                        'w'
+                    } else {
+                        '-'
+                    },
                     if op.contains('c') { 'c' } else { '-' },
                     if op.contains('d') { 'u' } else { '-' }
                 )
@@ -1135,7 +1166,11 @@ fn scan_module_acls(
                         .and_then(|i| cols.get(i))
                         .map(|s| matches!(s.trim(), "1" | "true" | "True"))
                         .unwrap_or(false);
-                    if on { ch } else { '-' }
+                    if on {
+                        ch
+                    } else {
+                        '-'
+                    }
                 };
                 format!(
                     "{}{}{}{}",

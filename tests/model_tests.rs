@@ -17,7 +17,10 @@ fn traces_inheritance_chain_fields_constraints_and_acls_across_v16_and_v20() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
     write_file(
         &root.join("core_mod/__manifest__.py"),
         "{'name': 'Core', 'version': '20.0.1.0.0', 'depends': ['base']}",

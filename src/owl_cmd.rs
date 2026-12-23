@@ -140,7 +140,10 @@ fn walk_static_files(mod_path: &Path) -> Vec<PathBuf> {
 fn read_quoted_string(s: &str) -> Option<(String, usize)> {
     let trimmed = s.trim_start();
     let leading = s.len() - trimmed.len();
-    let quote = trimmed.chars().next().filter(|c| *c == '"' || *c == '\'' || *c == '`')?;
+    let quote = trimmed
+        .chars()
+        .next()
+        .filter(|c| *c == '"' || *c == '\'' || *c == '`')?;
     let rest = &trimmed[quote.len_utf8()..];
     let end = rest.find(quote)?;
     let val = rest[..end].to_string();
@@ -165,17 +168,15 @@ fn parse_js_owl(
     let mut class_spans: Vec<(usize, usize, String, String)> = Vec::new();
     while let Some(pos) = src[search..].find("class ") {
         let abs = search + pos;
-        let prev_ok = abs == 0
-            || !src[..abs]
-                .chars()
-                .next_back()
-                .is_some_and(is_ident_char);
+        let prev_ok = abs == 0 || !src[..abs].chars().next_back().is_some_and(is_ident_char);
         search = abs + 6;
         if !prev_ok {
             continue;
         }
         let after = &src[search..];
-        let name_len = after.find(|c: char| !is_ident_char(c)).unwrap_or(after.len());
+        let name_len = after
+            .find(|c: char| !is_ident_char(c))
+            .unwrap_or(after.len());
         if name_len == 0 {
             continue;
         }
@@ -202,10 +203,7 @@ fn parse_js_owl(
     }
 
     for (idx, (decl_pos, body_start, cls_name, base)) in class_spans.iter().enumerate() {
-        let end_bound = class_spans
-            .get(idx + 1)
-            .map(|s| s.0)
-            .unwrap_or(src.len());
+        let end_bound = class_spans.get(idx + 1).map(|s| s.0).unwrap_or(src.len());
         let body_slice = &src[*body_start..end_bound];
         let template = extract_static_template(body_slice);
         scan.components.push(OwlComponentInfo {

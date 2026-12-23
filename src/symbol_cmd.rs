@@ -227,8 +227,7 @@ pub fn inspect_field(
             } else {
                 module_names.clone()
             };
-            let rel_fields =
-                collect_relational_fields_to_model(graph, &rel_scan_modules, model);
+            let rel_fields = collect_relational_fields_to_model(graph, &rel_scan_modules, model);
             collect_cross_model_reactives(graph, &cross_scan_modules, model, field, &rel_fields)
                 .into_iter()
                 .map(|h| {
@@ -251,7 +250,11 @@ pub fn inspect_field(
         };
     cross_model_reactive_methods.sort_by_key(|m| {
         (
-            graph.order_index.get(&m.module).copied().unwrap_or(usize::MAX),
+            graph
+                .order_index
+                .get(&m.module)
+                .copied()
+                .unwrap_or(usize::MAX),
             m.model.clone(),
             m.file.clone(),
             m.line,
@@ -266,7 +269,11 @@ pub fn inspect_field(
     }
     view_usages.sort_by_key(|u| {
         (
-            graph.order_index.get(&u.module).copied().unwrap_or(usize::MAX),
+            graph
+                .order_index
+                .get(&u.module)
+                .copied()
+                .unwrap_or(usize::MAX),
             u.file.clone(),
             u.line,
         )
@@ -380,7 +387,9 @@ fn scan_field_view_usages(
             resolved_model.as_deref() == Some(target_model)
         } else {
             // QWeb templates do not carry a model field; keep only explicit dotted/field references
-            e.usages.iter().any(|(_, u)| u.starts_with("t-") || u.contains(&format!(".{field}")))
+            e.usages
+                .iter()
+                .any(|(_, u)| u.starts_with("t-") || u.contains(&format!(".{field}")))
         };
         if !include {
             continue;
@@ -443,20 +452,34 @@ fn scan_view_headers(
                 let Ok(doc) = Document::parse(&text) else {
                     continue;
                 };
-                for rec in doc.descendants().filter(|n| n.is_element() && n.tag_name().name() == "record") {
+                for rec in doc
+                    .descendants()
+                    .filter(|n| n.is_element() && n.tag_name().name() == "record")
+                {
                     if rec.attribute("model") != Some("ir.ui.view") {
                         continue;
                     }
-                    let Some(id) = rec.attribute("id").map(str::trim).filter(|s| !s.is_empty()) else {
+                    let Some(id) = rec.attribute("id").map(str::trim).filter(|s| !s.is_empty())
+                    else {
                         continue;
                     };
                     let xmlid = qualify(mod_name, id);
                     let mut tm = None;
                     let mut inh = None;
-                    for ch in rec.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                    for ch in rec
+                        .children()
+                        .filter(|c| c.is_element() && c.tag_name().name() == "field")
+                    {
                         match ch.attribute("name") {
-                            Some("model") => tm = ch.text().map(|t| t.trim().to_string()).filter(|s| !s.is_empty()),
-                            Some("inherit_id") => inh = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                            Some("model") => {
+                                tm = ch
+                                    .text()
+                                    .map(|t| t.trim().to_string())
+                                    .filter(|s| !s.is_empty())
+                            }
+                            Some("inherit_id") => {
+                                inh = ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                            }
                             _ => {}
                         }
                     }
@@ -478,7 +501,11 @@ fn extract_view_field_usages(
     for node in doc.descendants().filter(|n| n.is_element()) {
         let tag = node.tag_name().name();
         if tag == "record" && node.attribute("model") == Some("ir.ui.view") {
-            let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) else {
+            let Some(id) = node
+                .attribute("id")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
                 continue;
             };
             let xmlid = qualify(mod_name, id);
@@ -486,7 +513,10 @@ fn extract_view_field_usages(
             let mut inherit_id = None;
             let mut usages = Vec::new();
 
-            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+            for ch in node
+                .children()
+                .filter(|c| c.is_element() && c.tag_name().name() == "field")
+            {
                 match ch.attribute("name") {
                     Some("model") => {
                         target_model = ch
@@ -515,7 +545,11 @@ fn extract_view_field_usages(
                 });
             }
         } else if tag == "template" {
-            let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) else {
+            let Some(id) = node
+                .attribute("id")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
                 continue;
             };
             let xmlid = qualify(mod_name, id);
@@ -560,7 +594,14 @@ fn collect_arch_field_usages(
             let aval = attr.value();
             if matches!(
                 aname,
-                "invisible" | "readonly" | "required" | "domain" | "t-field" | "t-esc" | "t-out" | "expr"
+                "invisible"
+                    | "readonly"
+                    | "required"
+                    | "domain"
+                    | "t-field"
+                    | "t-esc"
+                    | "t-out"
+                    | "expr"
             ) && contains_field_ident(aval, field)
             {
                 let snippet = if aval.len() > 80 {
@@ -703,7 +744,10 @@ pub fn render_method_text(r: &MethodReport) -> String {
         .map(|s| format!(" (scope: {s})"))
         .unwrap_or_default();
     let override_summary = if r.only_local {
-        format!("{} local / {} total override(s)", r.overrides_count, r.total_overrides_count)
+        format!(
+            "{} local / {} total override(s)",
+            r.overrides_count, r.total_overrides_count
+        )
     } else {
         format!("{} override(s)", r.overrides_count)
     };
@@ -758,7 +802,10 @@ pub fn render_field_text(r: &FieldReport) -> String {
         r.modules_scanned
     ));
 
-    lines.push(format!("Definitions / overrides ({}):", r.definitions.len()));
+    lines.push(format!(
+        "Definitions / overrides ({}):",
+        r.definitions.len()
+    ));
     for d in &r.definitions {
         let mut attrs = Vec::new();
         if let Some(ref cm) = d.info.comodel_name {

@@ -289,7 +289,10 @@ fn scan_module_routes(graph: &ModuleGraph, mod_name: &str) -> Vec<RouteInfo> {
     out
 }
 
-pub fn inspect_routes(graph: &ModuleGraph, query: &RoutesQuery<'_>) -> Result<RoutesReport, String> {
+pub fn inspect_routes(
+    graph: &ModuleGraph,
+    query: &RoutesQuery<'_>,
+) -> Result<RoutesReport, String> {
     let module_names: Vec<String> = if let Some(scope) = query.scope_module {
         graph
             .deps_report(scope)?
@@ -308,7 +311,11 @@ pub fn inspect_routes(graph: &ModuleGraph, query: &RoutesQuery<'_>) -> Result<Ro
 
     routes.sort_by_key(|r| {
         (
-            graph.order_index.get(&r.module).copied().unwrap_or(usize::MAX),
+            graph
+                .order_index
+                .get(&r.module)
+                .copied()
+                .unwrap_or(usize::MAX),
             r.file.clone(),
             r.line,
         )
@@ -318,10 +325,10 @@ pub fn inspect_routes(graph: &ModuleGraph, query: &RoutesQuery<'_>) -> Result<Ro
     let mut by_url: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for r in &routes {
         for url in &r.routes {
-            by_url
-                .entry(url.clone())
-                .or_default()
-                .push(format!("{}.{} ({}:{})", r.module, r.method_name, r.file, r.line));
+            by_url.entry(url.clone()).or_default().push(format!(
+                "{}.{} ({}:{})",
+                r.module, r.method_name, r.file, r.line
+            ));
         }
     }
 
@@ -329,7 +336,11 @@ pub fn inspect_routes(graph: &ModuleGraph, query: &RoutesQuery<'_>) -> Result<Ro
         routes.retain(|r| r.is_local);
     }
     if let Some(prefix) = query.path_prefix {
-        routes.retain(|r| r.routes.iter().any(|u| u.starts_with(prefix) || u.contains(prefix)));
+        routes.retain(|r| {
+            r.routes
+                .iter()
+                .any(|u| u.starts_with(prefix) || u.contains(prefix))
+        });
     }
 
     let active_urls: BTreeSet<String> = routes

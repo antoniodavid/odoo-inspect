@@ -139,7 +139,12 @@ fn manifest_xml_files(mod_path: &Path, data: &[String], demo: &[String]) -> Vec<
     files
 }
 
-fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[String]) -> ModuleXmlScan {
+fn scan_module_xml(
+    mod_name: &str,
+    mod_path: &Path,
+    data: &[String],
+    demo: &[String],
+) -> ModuleXmlScan {
     let mut defs = Vec::new();
     let mut extra_xmlids = Vec::new();
     let mut refs = Vec::new();
@@ -159,9 +164,8 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
             continue;
         };
         let headers: Vec<&str> = header_line.split(',').map(|s| s.trim()).collect();
-        let col_idx = |names: &[&str]| -> Option<usize> {
-            headers.iter().position(|h| names.contains(h))
-        };
+        let col_idx =
+            |names: &[&str]| -> Option<usize> { headers.iter().position(|h| names.contains(h)) };
         let id_i = col_idx(&["id"]);
         let model_i = col_idx(&["model_id:id", "model_id/id"]);
         let group_i = col_idx(&["group_id:id", "group_id/id"]);
@@ -287,7 +291,10 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                                             }
                                         }
                                     }
-                                    "model" if rec_model == "ir.ui.view" || rec_model == "ir.actions.act_window" => {
+                                    "model"
+                                        if rec_model == "ir.ui.view"
+                                            || rec_model == "ir.actions.act_window" =>
+                                    {
                                         if let Some(txt) = child.text() {
                                             let t = txt.trim();
                                             if !t.is_empty() {
@@ -296,7 +303,8 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                                                     raw: t.to_string(),
                                                     kind: "model",
                                                     file: rel.clone(),
-                                                    line: doc.text_pos_at(child.range().start).row as usize,
+                                                    line: doc.text_pos_at(child.range().start).row
+                                                        as usize,
                                                 });
                                             }
                                         }
@@ -357,7 +365,11 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                     }
                 }
                 "template" => {
-                    if let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(id) = node
+                        .attribute("id")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         let xmlid = qualify_id(mod_name, id);
                         let inherit_id = node
                             .attribute("inherit_id")
@@ -399,11 +411,19 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                     }
                 }
                 "menuitem" => {
-                    if let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(id) = node
+                        .attribute("id")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         extra_xmlids.push(qualify_id(mod_name, id));
                     }
                     for attr in ["parent", "action"] {
-                        if let Some(val) = node.attribute(attr).map(str::trim).filter(|s| !s.is_empty()) {
+                        if let Some(val) = node
+                            .attribute(attr)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                        {
                             refs.push(ExtractedRef {
                                 raw: val.to_string(),
                                 kind: "xmlid",
@@ -414,10 +434,18 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                     }
                 }
                 "report" | "act_window" | "function" | "delete" => {
-                    if let Some(id) = node.attribute("id").map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(id) = node
+                        .attribute("id")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         extra_xmlids.push(qualify_id(mod_name, id));
                     }
-                    if let Some(m) = node.attribute("model").map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(m) = node
+                        .attribute("model")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         refs.push(ExtractedRef {
                             raw: m.to_string(),
                             kind: "model",
@@ -427,7 +455,11 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                     }
                 }
                 "field" => {
-                    if let Some(r) = node.attribute("ref").map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(r) = node
+                        .attribute("ref")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         refs.push(ExtractedRef {
                             raw: r.to_string(),
                             kind: "xmlid",
@@ -437,8 +469,16 @@ fn scan_module_xml(mod_name: &str, mod_path: &Path, data: &[String], demo: &[Str
                     }
                 }
                 "t" => {
-                    if let Some(tc) = node.attribute("t-call").map(str::trim).filter(|s| !s.is_empty()) {
-                        let kind = if is_dynamic_qweb_ref(tc) { "dynamic" } else { "xmlid" };
+                    if let Some(tc) = node
+                        .attribute("t-call")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        let kind = if is_dynamic_qweb_ref(tc) {
+                            "dynamic"
+                        } else {
+                            "xmlid"
+                        };
                         refs.push(ExtractedRef {
                             raw: tc.to_string(),
                             kind,
@@ -490,7 +530,11 @@ fn collect_xpaths_and_tcalls(
             });
         }
         if tag == "t" {
-            if let Some(tc) = node.attribute("t-call").map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(tc) = node
+                .attribute("t-call")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 if is_dynamic_qweb_ref(tc) {
                     t_calls.push(format!("<dynamic:{tc}>"));
                 } else {
@@ -531,7 +575,12 @@ fn extract_group_refs(raw: &str, rel: &str, line: usize, refs: &mut Vec<Extracte
 }
 
 fn is_dynamic_qweb_ref(raw: &str) -> bool {
-    raw.contains('{') || raw.contains('(') || raw.contains(' ') || raw.contains('\'') || raw.contains('"') || raw.contains('+')
+    raw.contains('{')
+        || raw.contains('(')
+        || raw.contains(' ')
+        || raw.contains('\'')
+        || raw.contains('"')
+        || raw.contains('+')
 }
 
 pub fn inspect_xml_chain(
@@ -593,7 +642,10 @@ pub fn inspect_xml_chain(
             def.is_local = graph.is_local_module(&def.module);
             def.path = graph.resolve_file_path(&def.module, &def.file);
             if let Some(ref parent) = def.inherit_id {
-                children_map.entry(parent.clone()).or_default().push(def.clone());
+                children_map
+                    .entry(parent.clone())
+                    .or_default()
+                    .push(def.clone());
             }
             for call in &def.t_calls {
                 if !call.starts_with("<dynamic:") {
@@ -675,7 +727,11 @@ fn build_descendant_tree(
     };
     kids.sort_by_key(|d| {
         (
-            graph.order_index.get(&d.module).copied().unwrap_or(usize::MAX),
+            graph
+                .order_index
+                .get(&d.module)
+                .copied()
+                .unwrap_or(usize::MAX),
             d.priority,
             d.file.clone(),
             d.line,
@@ -792,7 +848,9 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
                     xmlid_owners.entry(k).or_insert(v);
                 }
             }
-            if !unresolved_models.is_empty() || unresolved_xmlids.iter().any(|r| r.raw.contains("model_")) {
+            if !unresolved_models.is_empty()
+                || unresolved_xmlids.iter().any(|r| r.raw.contains("model_"))
+            {
                 let extra_models = collect_all_model_names(graph, &rest_modules);
                 for m in extra_models {
                     models_by_xml_suffix.insert(format!("model_{}", m.replace('.', "_")));
@@ -910,9 +968,7 @@ fn index_xmlids_for_modules(
                 .or_insert_with(|| mod_name.clone());
         }
         for xid in scan.extra_xmlids {
-            xmlid_owners
-                .entry(xid)
-                .or_insert_with(|| mod_name.clone());
+            xmlid_owners.entry(xid).or_insert_with(|| mod_name.clone());
         }
     }
     xmlid_owners

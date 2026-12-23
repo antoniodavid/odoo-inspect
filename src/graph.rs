@@ -140,7 +140,12 @@ impl ModuleGraph {
 
     pub fn sort_by_load_order(&self, names: impl IntoIterator<Item = String>) -> Vec<String> {
         let mut items: Vec<String> = names.into_iter().collect();
-        items.sort_by_key(|n| (self.order_index.get(n).copied().unwrap_or(usize::MAX), n.clone()));
+        items.sort_by_key(|n| {
+            (
+                self.order_index.get(n).copied().unwrap_or(usize::MAX),
+                n.clone(),
+            )
+        });
         items.dedup();
         items
     }
@@ -195,8 +200,7 @@ impl ModuleGraph {
                                 .all(|d| closure_with_bridges.contains(d))
                     }
                     AutoInstall::Modules(mods) => {
-                        !mods.is_empty()
-                            && mods.iter().all(|d| closure_with_bridges.contains(d))
+                        !mods.is_empty() && mods.iter().all(|d| closure_with_bridges.contains(d))
                     }
                     AutoInstall::Bool(false) => false,
                 };
@@ -299,7 +303,10 @@ impl ModuleGraph {
     }
 }
 
-fn topological_sort(modules: &BTreeMap<String, ModuleInfo>, subset: BTreeSet<String>) -> Vec<String> {
+fn topological_sort(
+    modules: &BTreeMap<String, ModuleInfo>,
+    subset: BTreeSet<String>,
+) -> Vec<String> {
     let mut in_degree: BTreeMap<String, usize> = BTreeMap::new();
     let mut dependents: BTreeMap<String, Vec<String>> = BTreeMap::new();
 

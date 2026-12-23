@@ -17,7 +17,10 @@ fn aggregates_acls_global_and_group_record_rules_and_field_groups() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
     write_file(
         &root.join("sec_mod/__manifest__.py"),
         "{'name': 'Sec', 'depends': ['base'], 'data': ['security/ir.access.csv', 'security/rules.xml']}",
@@ -94,7 +97,10 @@ fn parses_odoo20_unified_ir_access_csv_with_operation_and_domain() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
     write_file(
         &root.join("v20_mod/__manifest__.py"),
         "{'name': 'V20', 'version': '20.0.1.0.0', 'depends': ['base'], 'data': ['security/ir.access.csv']}",

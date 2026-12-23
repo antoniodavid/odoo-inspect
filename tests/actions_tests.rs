@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use odoo_inspect::actions_cmd::inspect_actions;
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
@@ -78,7 +80,11 @@ fn maps_act_windows_reports_server_actions_and_menu_breadcrumbs() {
     );
 
     symlink(core_addons.join("stock"), auto_addons.join("stock")).unwrap();
-    symlink(local_repo.join("custom_mod"), auto_addons.join("custom_mod")).unwrap();
+    symlink(
+        local_repo.join("custom_mod"),
+        auto_addons.join("custom_mod"),
+    )
+    .unwrap();
     write_file(
         &base.join("odoo/auto/odoo.conf"),
         &format!("[options]\naddons_path = {}\n", auto_addons.display()),
@@ -127,7 +133,9 @@ fn maps_act_windows_reports_server_actions_and_menu_breadcrumbs() {
     );
     assert!(local_menu.is_local);
     assert!(!local_menu.path.contains("auto/addons"));
-    assert!(local_menu.path.starts_with(local_repo_canon.to_str().unwrap()));
+    assert!(local_menu
+        .path
+        .starts_with(local_repo_canon.to_str().unwrap()));
 
     let local = inspect_actions(&graph, "stock.picking", None, true).unwrap();
     assert!(local.only_local);

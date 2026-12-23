@@ -17,7 +17,10 @@ fn traces_field_overrides_reactive_decorators_and_view_usages() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
     write_file(
         &root.join("mod_a/__manifest__.py"),
         "{'name': 'Mod A', 'depends': ['base'], 'data': ['views/item_views.xml']}",
@@ -104,12 +107,24 @@ class DemoItemExt(models.Model):
     );
 
     assert_eq!(report.reactive_methods.len(), 2);
-    assert!(report.reactive_methods.iter().any(|m| m.name == "_compute_amount"));
-    assert!(report.reactive_methods.iter().any(|m| m.name == "_check_amount"));
+    assert!(report
+        .reactive_methods
+        .iter()
+        .any(|m| m.name == "_compute_amount"));
+    assert!(report
+        .reactive_methods
+        .iter()
+        .any(|m| m.name == "_check_amount"));
 
     assert!(report.view_usages_count >= 2);
-    assert!(report.view_usages.iter().any(|u| u.xmlid == "mod_a.demo_item_form"));
-    assert!(report.view_usages.iter().any(|u| u.xmlid == "mod_b.demo_item_form_ext"));
+    assert!(report
+        .view_usages
+        .iter()
+        .any(|u| u.xmlid == "mod_a.demo_item_form"));
+    assert!(report
+        .view_usages
+        .iter()
+        .any(|u| u.xmlid == "mod_b.demo_item_form_ext"));
 }
 
 #[test]
@@ -117,18 +132,30 @@ fn traces_method_override_chain_and_detects_missing_super() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
 
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
-    write_file(&root.join("m1/__manifest__.py"), "{'name': 'M1', 'depends': ['base']}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
+    write_file(
+        &root.join("m1/__manifest__.py"),
+        "{'name': 'M1', 'depends': ['base']}",
+    );
     write_file(
         &root.join("m1/models/order.py"),
         "from odoo import models\nclass Order(models.Model):\n    _name = 'demo.order'\n    def action_confirm(self):\n        return True\n",
     );
-    write_file(&root.join("m2/__manifest__.py"), "{'name': 'M2', 'depends': ['m1']}");
+    write_file(
+        &root.join("m2/__manifest__.py"),
+        "{'name': 'M2', 'depends': ['m1']}",
+    );
     write_file(
         &root.join("m2/models/order.py"),
         "from odoo import models\nclass Order(models.Model):\n    _inherit = 'demo.order'\n    def action_confirm(self):\n        return super().action_confirm()\n",
     );
-    write_file(&root.join("m3/__manifest__.py"), "{'name': 'M3', 'depends': ['m2']}");
+    write_file(
+        &root.join("m3/__manifest__.py"),
+        "{'name': 'M3', 'depends': ['m2']}",
+    );
     write_file(
         &root.join("m3/models/order.py"),
         "from odoo import models\nclass Order(models.Model):\n    _inherit = 'demo.order'\n    def action_confirm(self):\n        return False\n",

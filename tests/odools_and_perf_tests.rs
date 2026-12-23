@@ -53,9 +53,15 @@ fn resolves_workspace_from_odools_toml_when_no_odoo_conf() {
     assert_eq!(ws.source_kind, "odools_toml");
     assert_eq!(ws.odoo_src, Some(fs::canonicalize(&odoo_dir).unwrap()));
     assert!(ws.odools_toml.is_some());
-    assert!(ws.addons_paths.contains(&fs::canonicalize(&extra_dir).unwrap()));
-    assert!(ws.addons_paths.contains(&fs::canonicalize(odoo_dir.join("addons")).unwrap()));
-    assert!(ws.addons_paths.contains(&fs::canonicalize(odoo_dir.join("odoo/addons")).unwrap()));
+    assert!(ws
+        .addons_paths
+        .contains(&fs::canonicalize(&extra_dir).unwrap()));
+    assert!(ws
+        .addons_paths
+        .contains(&fs::canonicalize(odoo_dir.join("addons")).unwrap()));
+    assert!(ws
+        .addons_paths
+        .contains(&fs::canonicalize(odoo_dir.join("odoo/addons")).unwrap()));
 }
 
 #[test]

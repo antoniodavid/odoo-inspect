@@ -51,7 +51,10 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
             if p.is_dir() {
                 push_unique(&mut addons_paths, canonical_or_own(p));
             } else {
-                warnings.push(format!("explicit addons path does not exist: {}", p.display()));
+                warnings.push(format!(
+                    "explicit addons path does not exist: {}",
+                    p.display()
+                ));
             }
         }
     } else if let Some(cfg) = opts.config.clone().or_else(|| find_odoo_conf(&root)) {
@@ -66,7 +69,9 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
                 let p = PathBuf::from(&raw);
                 if p.is_dir() {
                     push_unique(&mut addons_paths, canonical_or_own(&p));
-                } else if let Some(remapped) = remap_doodba_container_path(&raw, doodba_root.as_deref()) {
+                } else if let Some(remapped) =
+                    remap_doodba_container_path(&raw, doodba_root.as_deref())
+                {
                     remappings.push(PathRemapping {
                         from: raw,
                         to: remapped.clone(),
@@ -74,7 +79,10 @@ pub fn resolve_workspace(opts: &WorkspaceOptions) -> Result<ResolvedWorkspace, S
                     });
                     push_unique(&mut addons_paths, remapped);
                 } else {
-                    warnings.push(format!("addons_path entry from {} not found on host: {raw}", cfg_abs.display()));
+                    warnings.push(format!(
+                        "addons_path entry from {} not found on host: {raw}",
+                        cfg_abs.display()
+                    ));
                 }
             }
         }
@@ -208,7 +216,10 @@ fn fill_doodba_or_fallback(
                         if repo_dir.is_dir() {
                             push_unique(addons_paths, canonical_or_own(&repo_dir));
                         } else {
-                            warnings.push(format!("active repo '{repo}' from addons.yaml not found at {}", repo_dir.display()));
+                            warnings.push(format!(
+                                "active repo '{repo}' from addons.yaml not found at {}",
+                                repo_dir.display()
+                            ));
                         }
                     }
                     for core_sub in ["odoo/addons", "odoo/odoo/addons"] {
@@ -264,7 +275,8 @@ fn find_doodba_root(start: &Path) -> Option<PathBuf> {
     let mut cur = Some(start);
     for _ in 0..8 {
         let dir = cur?;
-        let has_auto = dir.join("odoo/auto/odoo.conf").is_file() || dir.join("odoo/auto/addons").is_dir();
+        let has_auto =
+            dir.join("odoo/auto/odoo.conf").is_file() || dir.join("odoo/auto/addons").is_dir();
         let has_yaml = dir.join("odoo/custom/src/addons.yaml").is_file();
         if has_auto || has_yaml {
             return Some(dir.to_path_buf());
@@ -323,8 +335,8 @@ fn resolve_relative(base: &Path, raw: &str) -> PathBuf {
 }
 
 pub fn parse_odools_toml(path: &Path) -> Result<(Option<PathBuf>, Vec<PathBuf>), String> {
-    let text = fs::read_to_string(path)
-        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let text =
+        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
     let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut odoo_path = None;
     let mut addons_paths = Vec::new();
@@ -416,7 +428,9 @@ pub fn parse_odoo_conf_addons_path(conf_path: &Path) -> Result<Vec<String>, Stri
             continue;
         }
         if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            in_options = trimmed[1..trimmed.len() - 1].trim().eq_ignore_ascii_case("options");
+            in_options = trimmed[1..trimmed.len() - 1]
+                .trim()
+                .eq_ignore_ascii_case("options");
             continue;
         }
         if !in_options {

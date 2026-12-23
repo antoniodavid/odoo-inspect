@@ -4,7 +4,7 @@ Static, read-only Rust CLI (`odoo-inspect`) for deterministic Odoo 16–20 codeb
 
 ## Source Pointer
 
-- **`docs/spec.md`** — canonical v0.1 CLI spec, resolution cascade, subcommands, and slice checklist.
+- **`docs/spec.md`** — canonical v0.5 CLI spec, resolution cascade, all 18 subcommands, and slice checklist.
 
 ## Invariants
 

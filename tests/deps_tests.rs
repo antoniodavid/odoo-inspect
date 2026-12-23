@@ -49,9 +49,18 @@ fn parses_multiline_manifest_with_comments_tuples_and_concat() {
 fn builds_topological_closure_bridges_and_reverse_deps() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    write_file(&root.join("base/__manifest__.py"), "{'name': 'Base', 'depends': []}");
-    write_file(&root.join("sale/__manifest__.py"), "{'name': 'Sale', 'depends': ['base']}");
-    write_file(&root.join("stock/__manifest__.py"), "{'name': 'Stock', 'depends': ['base']}");
+    write_file(
+        &root.join("base/__manifest__.py"),
+        "{'name': 'Base', 'depends': []}",
+    );
+    write_file(
+        &root.join("sale/__manifest__.py"),
+        "{'name': 'Sale', 'depends': ['base']}",
+    );
+    write_file(
+        &root.join("stock/__manifest__.py"),
+        "{'name': 'Stock', 'depends': ['base']}",
+    );
     write_file(
         &root.join("sale_stock/__manifest__.py"),
         "{'name': 'Sale Stock', 'depends': ['sale', 'stock'], 'auto_install': True}",
@@ -90,8 +99,14 @@ fn builds_topological_closure_bridges_and_reverse_deps() {
 fn handles_dependency_cycles_without_panicking() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    write_file(&root.join("mod_a/__manifest__.py"), "{'name': 'A', 'depends': ['mod_b']}");
-    write_file(&root.join("mod_b/__manifest__.py"), "{'name': 'B', 'depends': ['mod_a']}");
+    write_file(
+        &root.join("mod_a/__manifest__.py"),
+        "{'name': 'A', 'depends': ['mod_b']}",
+    );
+    write_file(
+        &root.join("mod_b/__manifest__.py"),
+        "{'name': 'B', 'depends': ['mod_a']}",
+    );
 
     let ws = resolve_workspace(&WorkspaceOptions {
         root: root.to_path_buf(),

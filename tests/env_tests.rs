@@ -118,7 +118,10 @@ fn parses_doodba_addons_yaml_ignoring_commented_repos() {
     })
     .unwrap();
     assert_eq!(ws.source_kind, "doodba_addons_yaml");
-    assert!(ws.addons_paths.iter().all(|p| !p.to_string_lossy().contains("enterprise")));
+    assert!(ws
+        .addons_paths
+        .iter()
+        .all(|p| !p.to_string_lossy().contains("enterprise")));
 
     let report = build_env_report(&ws);
     assert_eq!(report.edition, "community");

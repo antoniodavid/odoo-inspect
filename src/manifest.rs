@@ -90,9 +90,7 @@ pub fn parse_manifest_str(source: &str) -> Result<Manifest, String> {
     let demo = get_string_list(&map, "demo");
     let security_files = data
         .iter()
-        .filter(|p| {
-            p.ends_with("ir.model.access.csv") || p.ends_with("ir.access.csv")
-        })
+        .filter(|p| p.ends_with("ir.model.access.csv") || p.ends_with("ir.access.csv"))
         .cloned()
         .collect();
     let assets = parse_assets_map(&map);

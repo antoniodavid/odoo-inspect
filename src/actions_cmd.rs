@@ -197,25 +197,41 @@ fn scan_module_actions(
                             let mut target = None;
                             let mut groups = None;
 
-                            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                            for ch in node
+                                .children()
+                                .filter(|c| c.is_element() && c.tag_name().name() == "field")
+                            {
                                 match ch.attribute("name").unwrap_or("") {
                                     "name" => name = field_text(ch),
                                     "res_model" => res_model = field_text(ch),
-                                    "binding_model_id" => binding_model = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                                    "binding_model_id" => {
+                                        binding_model =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
                                     "view_mode" => view_mode = field_text(ch),
-                                    "view_id" => view_id = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                                    "view_id" => {
+                                        view_id =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
                                     "domain" => domain = field_text(ch),
                                     "context" => context = field_text(ch),
                                     "target" => target = field_text(ch),
                                     "groups_id" | "group_ids" => {
-                                        groups = ch.attribute("eval").map(String::from).or_else(|| ch.attribute("ref").map(String::from));
+                                        groups = ch
+                                            .attribute("eval")
+                                            .map(String::from)
+                                            .or_else(|| ch.attribute("ref").map(String::from));
                                     }
                                     _ => {}
                                 }
                             }
 
                             if res_model.as_deref() == Some(model)
-                                || matches_model_ref(binding_model.as_deref(), model, model_xml_suffix)
+                                || matches_model_ref(
+                                    binding_model.as_deref(),
+                                    model,
+                                    model_xml_suffix,
+                                )
                             {
                                 scan.act_windows.push(ActWindowInfo {
                                     xmlid,
@@ -245,11 +261,17 @@ fn scan_module_actions(
                             let mut report_file = None;
                             let mut print_report_name = None;
 
-                            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                            for ch in node
+                                .children()
+                                .filter(|c| c.is_element() && c.tag_name().name() == "field")
+                            {
                                 match ch.attribute("name").unwrap_or("") {
                                     "name" => name = field_text(ch),
                                     "model" => rep_model = field_text(ch),
-                                    "binding_model_id" => binding_model = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                                    "binding_model_id" => {
+                                        binding_model =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
                                     "report_type" => report_type = field_text(ch),
                                     "report_name" => report_name = field_text(ch),
                                     "report_file" => report_file = field_text(ch),
@@ -259,7 +281,11 @@ fn scan_module_actions(
                             }
 
                             if rep_model.as_deref() == Some(model)
-                                || matches_model_ref(binding_model.as_deref(), model, model_xml_suffix)
+                                || matches_model_ref(
+                                    binding_model.as_deref(),
+                                    model,
+                                    model_xml_suffix,
+                                )
                             {
                                 scan.reports.push(ReportActionInfo {
                                     xmlid,
@@ -285,19 +311,37 @@ fn scan_module_actions(
                             let mut state = None;
                             let mut code_snippet = None;
 
-                            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                            for ch in node
+                                .children()
+                                .filter(|c| c.is_element() && c.tag_name().name() == "field")
+                            {
                                 match ch.attribute("name").unwrap_or("") {
                                     "name" => name = field_text(ch),
-                                    "model_id" => model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
-                                    "binding_model_id" => binding_model = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                                    "model_id" => {
+                                        model_ref =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
+                                    "binding_model_id" => {
+                                        binding_model =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
                                     "state" => state = field_text(ch),
-                                    "code" => code_snippet = ch.text().map(|t| truncate_snippet(t, 120)).filter(|s| !s.is_empty()),
+                                    "code" => {
+                                        code_snippet = ch
+                                            .text()
+                                            .map(|t| truncate_snippet(t, 120))
+                                            .filter(|s| !s.is_empty())
+                                    }
                                     _ => {}
                                 }
                             }
 
                             if matches_model_ref(model_ref.as_deref(), model, model_xml_suffix)
-                                || matches_model_ref(binding_model.as_deref(), model, model_xml_suffix)
+                                || matches_model_ref(
+                                    binding_model.as_deref(),
+                                    model,
+                                    model_xml_suffix,
+                                )
                             {
                                 scan.server_actions.push(ServerActionInfo {
                                     xmlid,
@@ -322,21 +366,36 @@ fn scan_module_actions(
                             let mut params = None;
                             let mut binding_model = None;
 
-                            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                            for ch in node
+                                .children()
+                                .filter(|c| c.is_element() && c.tag_name().name() == "field")
+                            {
                                 match ch.attribute("name").unwrap_or("") {
                                     "name" => name = field_text(ch),
                                     "tag" => client_tag = field_text(ch),
                                     "target" => target = field_text(ch),
                                     "context" => context = field_text(ch),
-                                    "params" => params = ch.attribute("eval").map(String::from).or_else(|| field_text(ch)),
-                                    "binding_model_id" => binding_model = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                                    "params" => {
+                                        params = ch
+                                            .attribute("eval")
+                                            .map(String::from)
+                                            .or_else(|| field_text(ch))
+                                    }
+                                    "binding_model_id" => {
+                                        binding_model =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
                                     _ => {}
                                 }
                             }
 
-                            let mentions_model = matches_model_ref(binding_model.as_deref(), model, model_xml_suffix)
-                                || context.as_deref().is_some_and(|c| c.contains(model))
-                                || params.as_deref().is_some_and(|p| p.contains(model));
+                            let mentions_model =
+                                matches_model_ref(
+                                    binding_model.as_deref(),
+                                    model,
+                                    model_xml_suffix,
+                                ) || context.as_deref().is_some_and(|c| c.contains(model))
+                                    || params.as_deref().is_some_and(|p| p.contains(model));
                             if mentions_model {
                                 scan.client_actions.push(ClientActionInfo {
                                     xmlid,
@@ -359,12 +418,20 @@ fn scan_module_actions(
                             let mut sequence = None;
                             let mut groups = None;
 
-                            for ch in node.children().filter(|c| c.is_element() && c.tag_name().name() == "field") {
+                            for ch in node
+                                .children()
+                                .filter(|c| c.is_element() && c.tag_name().name() == "field")
+                            {
                                 match ch.attribute("name").unwrap_or("") {
                                     "name" => name = field_text(ch),
-                                    "parent_id" => parent = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                                    "parent_id" => {
+                                        parent =
+                                            ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                                    }
                                     "action" => {
-                                        action = ch.attribute("ref").map(|r| qualify(mod_name, r.trim()));
+                                        action = ch
+                                            .attribute("ref")
+                                            .map(|r| qualify(mod_name, r.trim()));
                                     }
                                     "sequence" => {
                                         sequence = ch
@@ -373,7 +440,10 @@ fn scan_module_actions(
                                             .and_then(|s| s.trim().parse::<i32>().ok());
                                     }
                                     "groups_id" | "group_ids" => {
-                                        groups = ch.attribute("eval").map(String::from).or_else(|| ch.attribute("ref").map(String::from));
+                                        groups = ch
+                                            .attribute("eval")
+                                            .map(String::from)
+                                            .or_else(|| ch.attribute("ref").map(String::from));
                                     }
                                     _ => {}
                                 }
@@ -399,7 +469,11 @@ fn scan_module_actions(
                 }
                 "act_window" => {
                     let raw_id = node.attribute("id").unwrap_or("").trim();
-                    let res_model = node.attribute("res_model").map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+                    let res_model = node
+                        .attribute("res_model")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from);
                     if !raw_id.is_empty() && res_model.as_deref() == Some(model) {
                         scan.act_windows.push(ActWindowInfo {
                             xmlid: qualify(mod_name, raw_id),
@@ -412,7 +486,9 @@ fn scan_module_actions(
                             res_model,
                             binding_model: None,
                             view_mode: node.attribute("view_mode").map(String::from),
-                            view_id: node.attribute("view_id").map(|r| qualify(mod_name, r.trim())),
+                            view_id: node
+                                .attribute("view_id")
+                                .map(|r| qualify(mod_name, r.trim())),
                             domain: node.attribute("domain").map(String::from),
                             context: node.attribute("context").map(String::from),
                             target: node.attribute("target").map(String::from),
@@ -422,7 +498,11 @@ fn scan_module_actions(
                 }
                 "report" => {
                     let raw_id = node.attribute("id").unwrap_or("").trim();
-                    let rep_model = node.attribute("model").map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+                    let rep_model = node
+                        .attribute("model")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from);
                     if !raw_id.is_empty() && rep_model.as_deref() == Some(model) {
                         scan.reports.push(ReportActionInfo {
                             xmlid: qualify(mod_name, raw_id),
@@ -437,7 +517,9 @@ fn scan_module_actions(
                             report_type: node.attribute("report_type").map(String::from),
                             report_name: node.attribute("name").map(String::from),
                             report_file: node.attribute("file").map(String::from),
-                            print_report_name: node.attribute("print_report_name").map(String::from),
+                            print_report_name: node
+                                .attribute("print_report_name")
+                                .map(String::from),
                         });
                     }
                 }
@@ -581,10 +663,8 @@ pub fn inspect_actions(
 
     if only_local {
         menus.retain(|m| m.is_local);
-        let kept_menu_actions: BTreeSet<String> = menus
-            .iter()
-            .filter_map(|m| m.action.clone())
-            .collect();
+        let kept_menu_actions: BTreeSet<String> =
+            menus.iter().filter_map(|m| m.action.clone()).collect();
         act_windows.retain(|a| a.is_local || kept_menu_actions.contains(&a.xmlid));
         reports.retain(|r| r.is_local || kept_menu_actions.contains(&r.xmlid));
         server_actions.retain(|s| s.is_local || kept_menu_actions.contains(&s.xmlid));
@@ -602,7 +682,12 @@ pub fn inspect_actions(
     reports.sort_by_key(|x| sort_key(&x.module, &x.file, x.line));
     server_actions.sort_by_key(|x| sort_key(&x.module, &x.file, x.line));
     client_actions.sort_by_key(|x| sort_key(&x.module, &x.file, x.line));
-    menus.sort_by_key(|x| (x.sequence.unwrap_or(10), sort_key(&x.module, &x.file, x.line)));
+    menus.sort_by_key(|x| {
+        (
+            x.sequence.unwrap_or(10),
+            sort_key(&x.module, &x.file, x.line),
+        )
+    });
 
     Ok(ActionsReport {
         model: model.to_string(),

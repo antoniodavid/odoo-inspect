@@ -117,7 +117,9 @@ fn scan_py_ast(
                     path: canon.to_string(),
                     file: rel.to_string(),
                     line: node.start_position().row + 1,
-                    message: "_sql_constraints is deprecated; prefer models.Constraint / models.Index".to_string(),
+                    message:
+                        "_sql_constraints is deprecated; prefer models.Constraint / models.Index"
+                            .to_string(),
                 });
             }
         }
@@ -132,7 +134,9 @@ fn scan_py_ast(
                     path: canon.to_string(),
                     file: rel.to_string(),
                     line: attr.start_position().row + 1,
-                    message: "res.users.groups_id was renamed to group_ids / all_group_ids in Odoo 20".to_string(),
+                    message:
+                        "res.users.groups_id was renamed to group_ids / all_group_ids in Odoo 20"
+                            .to_string(),
                 });
             }
         }
@@ -143,7 +147,11 @@ fn scan_py_ast(
     }
 }
 
-fn collect_migrations(graph: &ModuleGraph, mod_name: &str, mod_path: &Path) -> Vec<MigrationScriptInfo> {
+fn collect_migrations(
+    graph: &ModuleGraph,
+    mod_name: &str,
+    mod_path: &Path,
+) -> Vec<MigrationScriptInfo> {
     let mig_dir = mod_path.join("migrations");
     if !mig_dir.is_dir() {
         return Vec::new();
@@ -256,13 +264,17 @@ pub fn check_compat(
         {
             match rec.attribute("model").unwrap_or("") {
                 "ir.ui.view" => {
-                    for ch in rec
-                        .children()
-                        .filter(|c| c.is_element() && c.tag_name().name() == "field" && c.attribute("name") == Some("arch"))
-                    {
+                    for ch in rec.children().filter(|c| {
+                        c.is_element()
+                            && c.tag_name().name() == "field"
+                            && c.attribute("name") == Some("arch")
+                    }) {
                         for el in ch.descendants().filter(|n| n.is_element() && n != &ch) {
                             let line = doc.text_pos_at(el.range().start).row as usize;
-                            if major >= 17 && (el.attribute("attrs").is_some() || el.attribute("states").is_some()) {
+                            if major >= 17
+                                && (el.attribute("attrs").is_some()
+                                    || el.attribute("states").is_some())
+                            {
                                 findings.push(CompatFinding {
                                     rule: "xml_attrs_states_removed".to_string(),
                                     severity: "error".to_string(),
@@ -281,17 +293,19 @@ pub fn check_compat(
                                     path: canon.clone(),
                                     file: rel.clone(),
                                     line,
-                                    message: "<tree> view tag was renamed to <list> in Odoo 18".to_string(),
+                                    message: "<tree> view tag was renamed to <list> in Odoo 18"
+                                        .to_string(),
                                 });
                             }
                         }
                     }
                 }
                 "ir.actions.act_window" if major >= 18 => {
-                    for ch in rec
-                        .children()
-                        .filter(|c| c.is_element() && c.tag_name().name() == "field" && c.attribute("name") == Some("view_mode"))
-                    {
+                    for ch in rec.children().filter(|c| {
+                        c.is_element()
+                            && c.tag_name().name() == "field"
+                            && c.attribute("name") == Some("view_mode")
+                    }) {
                         if let Some(txt) = ch.text() {
                             if txt.split(',').any(|t| t.trim() == "tree") {
                                 let line = doc.text_pos_at(ch.range().start).row as usize;
@@ -302,7 +316,8 @@ pub fn check_compat(
                                     path: canon.clone(),
                                     file: rel.clone(),
                                     line,
-                                    message: "view_mode 'tree' was renamed to 'list' in Odoo 18".to_string(),
+                                    message: "view_mode 'tree' was renamed to 'list' in Odoo 18"
+                                        .to_string(),
                                 });
                             }
                         }
@@ -339,7 +354,14 @@ pub fn check_compat(
             .to_string_lossy()
             .replace('\\', "/");
         let canon = graph.resolve_file_path(module_name, &rel);
-        scan_py_ast(tree.root_node(), src.as_bytes(), major, &canon, &rel, &mut findings);
+        scan_py_ast(
+            tree.root_node(),
+            src.as_bytes(),
+            major,
+            &canon,
+            &rel,
+            &mut findings,
+        );
     }
 
     // 5. Client XML & OWL JS rules
@@ -408,7 +430,9 @@ pub fn check_compat(
                         path: canon.clone(),
                         file: rel.clone(),
                         line: idx + 1,
-                        message: "useState / @web/owl2 do not exist in OWL 3.0; use signal() / proxy()".to_string(),
+                        message:
+                            "useState / @web/owl2 do not exist in OWL 3.0; use signal() / proxy()"
+                                .to_string(),
                     });
                 }
                 if trimmed.contains("useService(\"bus_service\")")
@@ -424,7 +448,11 @@ pub fn check_compat(
                         message: "useService(\"bus_service\") was replaced by usePlugin(BusPlugin) in Odoo 20".to_string(),
                     });
                 }
-                if has_component && !has_use_props && trimmed.contains("static props") && trimmed.contains('=') {
+                if has_component
+                    && !has_use_props
+                    && trimmed.contains("static props")
+                    && trimmed.contains('=')
+                {
                     findings.push(CompatFinding {
                         rule: "owl3_props_useprops".to_string(),
                         severity: "warning".to_string(),
@@ -440,7 +468,14 @@ pub fn check_compat(
     }
 
     let migrations = collect_migrations(graph, module_name, &info.path);
-    findings.sort_by_key(|f| (f.severity != "error", f.file.clone(), f.line, f.rule.clone()));
+    findings.sort_by_key(|f| {
+        (
+            f.severity != "error",
+            f.file.clone(),
+            f.line,
+            f.rule.clone(),
+        )
+    });
     let errors_count = findings.iter().filter(|f| f.severity == "error").count();
     let warnings_count = findings.iter().filter(|f| f.severity == "warning").count();
 

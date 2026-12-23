@@ -130,7 +130,11 @@ fn truncate_snippet(s: &str, max_chars: usize) -> String {
     }
 }
 
-fn matches_model(model_ref: Option<&str>, model_filter: Option<&str>, suffix: Option<&str>) -> bool {
+fn matches_model(
+    model_ref: Option<&str>,
+    model_filter: Option<&str>,
+    suffix: Option<&str>,
+) -> bool {
     let Some(mf) = model_filter else {
         return true;
     };
@@ -249,7 +253,9 @@ fn scan_module_automations(
                     {
                         match ch.attribute("name").unwrap_or("") {
                             "name" => name = field_text(ch),
-                            "model_id" => model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                            "model_id" => {
+                                model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                            }
                             "interval_number" => {
                                 interval_number = ch
                                     .attribute("eval")
@@ -301,7 +307,9 @@ fn scan_module_automations(
                     {
                         match ch.attribute("name").unwrap_or("") {
                             "name" => name = field_text(ch),
-                            "model_id" => model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                            "model_id" => {
+                                model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                            }
                             "subject" => subject = field_text(ch),
                             "email_to" => email_to = field_text(ch),
                             _ => {}
@@ -337,7 +345,9 @@ fn scan_module_automations(
                     {
                         match ch.attribute("name").unwrap_or("") {
                             "name" => name = field_text(ch),
-                            "model_id" => model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim())),
+                            "model_id" => {
+                                model_ref = ch.attribute("ref").map(|r| qualify(mod_name, r.trim()))
+                            }
                             "trigger" => trigger = field_text(ch),
                             "state" => state = field_text(ch),
                             "filter_domain" => filter_domain = field_text(ch),
@@ -526,7 +536,9 @@ pub fn inspect_automations(
         graph.load_order.clone()
     };
 
-    let model_suffix = query.model.map(|m| format!("model_{}", m.replace('.', "_")));
+    let model_suffix = query
+        .model
+        .map(|m| format!("model_{}", m.replace('.', "_")));
     let scans: Vec<ModuleAutomationsScan> = module_names
         .par_iter()
         .map(|name| scan_module_automations(graph, name, query.model, model_suffix.as_deref()))

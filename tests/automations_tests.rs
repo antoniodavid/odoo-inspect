@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use odoo_inspect::automations_cmd::{inspect_automations, AutomationsQuery};
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
@@ -122,17 +124,25 @@ class OrderWizard(models.TransientModel):
     assert!(local.crons[0].active);
     assert!(local.crons[0].is_local);
     assert!(!local.crons[0].path.contains("auto/addons"));
-    assert!(local.crons[0].path.starts_with(local_repo_canon.to_str().unwrap()));
+    assert!(local.crons[0]
+        .path
+        .starts_with(local_repo_canon.to_str().unwrap()));
 
     assert_eq!(local.mail_templates.len(), 1);
     assert_eq!(local.mail_templates[0].xmlid, "local_mod.mail_order_notify");
 
     assert_eq!(local.base_automations.len(), 1);
-    assert_eq!(local.base_automations[0].trigger.as_deref(), Some("on_write"));
+    assert_eq!(
+        local.base_automations[0].trigger.as_deref(),
+        Some("on_write")
+    );
 
     assert_eq!(local.wizards.len(), 1);
     assert_eq!(local.wizards[0].model, "demo.order.wizard");
-    assert_eq!(local.wizards[0].description.as_deref(), Some("Order Wizard"));
+    assert_eq!(
+        local.wizards[0].description.as_deref(),
+        Some("Order Wizard")
+    );
 
     let full = inspect_automations(
         &graph,
@@ -144,7 +154,11 @@ class OrderWizard(models.TransientModel):
     )
     .unwrap();
     assert_eq!(full.crons.len(), 2);
-    let core_cron = full.crons.iter().find(|c| c.xmlid == "core_mod.cron_core").unwrap();
+    let core_cron = full
+        .crons
+        .iter()
+        .find(|c| c.xmlid == "core_mod.cron_core")
+        .unwrap();
     assert!(!core_cron.active);
     assert!(!core_cron.is_local);
 }

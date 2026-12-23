@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use odoo_inspect::graph::ModuleGraph;
 use odoo_inspect::routes_cmd::{inspect_routes, RoutesQuery};
 use odoo_inspect::workspace::{resolve_workspace, WorkspaceOptions};
@@ -74,7 +76,11 @@ class CustomApiController(http.Controller):
     );
 
     symlink(core_addons.join("base_api"), auto_addons.join("base_api")).unwrap();
-    symlink(local_repo.join("custom_api"), auto_addons.join("custom_api")).unwrap();
+    symlink(
+        local_repo.join("custom_api"),
+        auto_addons.join("custom_api"),
+    )
+    .unwrap();
     write_file(
         &base.join("odoo/auto/odoo.conf"),
         &format!("[options]\naddons_path = {}\n", auto_addons.display()),
@@ -109,8 +115,12 @@ class CustomApiController(http.Controller):
         .iter()
         .find(|r| r.module == "base_api" && r.routes == vec!["/api/v1/health"])
         .unwrap();
-    assert!(base_health.security_flags.contains(&"public_auth".to_string()));
-    assert!(base_health.security_flags.contains(&"csrf_disabled".to_string()));
+    assert!(base_health
+        .security_flags
+        .contains(&"public_auth".to_string()));
+    assert!(base_health
+        .security_flags
+        .contains(&"csrf_disabled".to_string()));
 
     let local_only = inspect_routes(
         &graph,
@@ -142,7 +152,9 @@ class CustomApiController(http.Controller):
     assert_eq!(local_ep.csrf, Some(false));
     assert_eq!(local_ep.readonly, Some(true));
     assert!(local_ep.security_flags.contains(&"public_auth".to_string()));
-    assert!(local_ep.security_flags.contains(&"csrf_disabled".to_string()));
+    assert!(local_ep
+        .security_flags
+        .contains(&"csrf_disabled".to_string()));
 
     let filtered = inspect_routes(
         &graph,
