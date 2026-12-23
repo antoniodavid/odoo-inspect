@@ -1,4 +1,6 @@
-use odoo_inspect::workspace::{render_odools_toml, resolve_workspace, WorkspaceOptions};
+use odoo_inspect::workspace::{
+    parse_odools_toml, render_odools_toml, resolve_workspace, WorkspaceOptions,
+};
 use std::fs;
 use std::path::Path;
 use tempfile::tempdir;
@@ -36,7 +38,7 @@ fn resolves_workspace_from_odools_toml_when_no_odoo_conf() {
     write_file(
         &root.join("odools.toml"),
         &format!(
-            "[[config]]\nname = \"default\"\nodoo_path = \"{}\"\naddons_paths = [\n    \"{}\",\n]\n",
+            "[[config]]\nname = \"default\"\nodoo_path = '{}'\naddons_paths = [\n    '{}',\n]\n",
             odoo_dir.display(),
             extra_dir.display()
         ),
@@ -92,5 +94,19 @@ fn init_odools_renders_valid_config_without_container_paths() {
     assert!(toml.contains("odoo_path ="));
     assert!(toml.contains("addons_paths ="));
     assert!(!toml.contains("/opt/odoo/"));
-    assert!(toml.contains(auto_addons.to_str().unwrap()));
+    assert!(!toml.contains(r"\\?\"));
+
+    let generated = base.join("generated_odools.toml");
+    fs::write(&generated, &toml).unwrap();
+    let (parsed_odoo, parsed_addons) = parse_odools_toml(&generated).unwrap();
+
+    let expected_odoo = fs::canonicalize(&odoo_src).unwrap();
+    let expected_auto = fs::canonicalize(&auto_addons).unwrap();
+    assert_eq!(
+        parsed_odoo.and_then(|p| fs::canonicalize(p).ok()),
+        Some(expected_odoo)
+    );
+    assert!(parsed_addons
+        .iter()
+        .any(|p| fs::canonicalize(p).ok().as_ref() == Some(&expected_auto)));
 }

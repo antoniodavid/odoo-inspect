@@ -317,12 +317,47 @@ fn find_odools_toml(start: &Path) -> Option<PathBuf> {
 fn unquote_toml_string(raw: &str) -> Option<String> {
     let s = raw.split('#').next()?.trim();
     if let Some(v) = s.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
-        return Some(v.to_string());
+        let mut out = String::with_capacity(v.len());
+        let mut chars = v.chars();
+        while let Some(c) = chars.next() {
+            if c == '\\' {
+                match chars.next() {
+                    Some('\\') => out.push('\\'),
+                    Some('"') => out.push('"'),
+                    Some(other) => {
+                        out.push('\\');
+                        out.push(other);
+                    }
+                    None => out.push('\\'),
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        return Some(out);
     }
     if let Some(v) = s.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) {
         return Some(v.to_string());
     }
     None
+}
+
+fn strip_windows_verbatim_prefix(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+fn escape_toml_basic_string(s: &str) -> String {
+    s.replace('\\', r"\\").replace('"', "\\\"")
+}
+
+fn format_toml_path(p: &Path) -> String {
+    escape_toml_basic_string(&strip_windows_verbatim_prefix(&p.to_string_lossy()))
 }
 
 fn resolve_relative(base: &Path, raw: &str) -> PathBuf {
@@ -406,11 +441,11 @@ pub fn render_odools_toml(ws: &ResolvedWorkspace) -> String {
     lines.push("[[config]]".to_string());
     lines.push("name = \"default\"".to_string());
     if let Some(ref src) = ws.odoo_src {
-        lines.push(format!("odoo_path = \"{}\"", src.display()));
+        lines.push(format!("odoo_path = \"{}\"", format_toml_path(src)));
     }
     lines.push("addons_paths = [".to_string());
     for p in &ws.addons_paths {
-        lines.push(format!("    \"{}\",", p.display()));
+        lines.push(format!("    \"{}\",", format_toml_path(p)));
     }
     lines.push("]".to_string());
     lines.join("\n")
@@ -557,4 +592,41 @@ fn push_unique(vec: &mut Vec<PathBuf>, item: PathBuf) {
 
 fn canonical_or_own(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_windows_verbatim_prefix_handles_drive_unc_and_unix() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\C:\foo\bar"),
+            r"C:\foo\bar"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(r"\\?\UNC\srv\share\dir"),
+            r"\\srv\share\dir"
+        );
+        assert_eq!(strip_windows_verbatim_prefix("/unix/path"), "/unix/path");
+    }
+
+    #[test]
+    fn escape_and_unquote_toml_basic_string_round_trip() {
+        let raw = r#"C:\Users\demo\"addons"\odoo"#;
+        let escaped = escape_toml_basic_string(raw);
+        assert_eq!(escaped, r#"C:\\Users\\demo\\\"addons\"\\odoo"#);
+        let quoted = format!("\"{escaped}\"");
+        assert_eq!(unquote_toml_string(&quoted).as_deref(), Some(raw));
+        // Unknown escape sequences remain intact for hand-written Windows paths
+        assert_eq!(
+            unquote_toml_string(r#""C:\new\test""#).as_deref(),
+            Some(r"C:\new\test")
+        );
+        // Literal strings remain verbatim
+        assert_eq!(
+            unquote_toml_string(r"'C:\Users\demo\odoo'").as_deref(),
+            Some(r"C:\Users\demo\odoo")
+        );
+    }
 }
