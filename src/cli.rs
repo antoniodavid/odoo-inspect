@@ -1,6 +1,7 @@
 use crate::actions_cmd::{inspect_actions, render_actions_text};
 use crate::automations_cmd::{inspect_automations, render_automations_text, AutomationsQuery};
 use crate::compat_cmd::{check_compat, render_compat_text};
+use crate::config_cmd::{inspect_config, render_config_text, ConfigQuery};
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
@@ -199,6 +200,18 @@ pub enum Commands {
         /// Target Odoo series (e.g. 17.0, 18.0, 19.0, 20.0)
         #[arg(long, default_value = "20.0")]
         target: String,
+    },
+    /// Inventory ir.config_parameter XML records, res.config.settings fields, and get_param/set_param calls
+    Config {
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+        /// Filter occurrences by key substring
+        #[arg(long)]
+        key: Option<String>,
+        /// Show only entries belonging to modules under --root
+        #[arg(long)]
+        only_local: bool,
     },
 }
 
@@ -414,6 +427,26 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                 OutputFormat::Text => println!("{}", render_compat_text(&report)),
             }
             Ok(if report.ok { 0 } else { 1 })
+        }
+        Commands::Config {
+            module,
+            key,
+            only_local,
+        } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_config(
+                &graph,
+                &ConfigQuery {
+                    scope_module: module.as_deref(),
+                    key_filter: key.as_deref(),
+                    only_local,
+                },
+            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_config_text(&report)),
+            }
+            Ok(0)
         }
     }
 }

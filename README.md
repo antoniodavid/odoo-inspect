@@ -2,7 +2,7 @@
 
 Fast, **100% static**, read-only Rust CLI for deterministic inspection of **Odoo 16–20** codebases — zero PostgreSQL, zero daemon, zero upfront context overhead for AI coding agents.
 
-## Subcommands (v0.3.0)
+## Subcommands (v0.4.0)
 
 | Subcommand | Purpose |
 |---|---|
@@ -16,6 +16,9 @@ Fast, **100% static**, read-only Rust CLI for deterministic inspection of **Odoo
 | `actions <model>` | UI entrypoint bridge: `menuitem` breadcrumbs → `ir.actions.act_window` / `report` / `server` / `client` (with domain, context, QWeb report template, OWL tag). Supports `--only-local`. |
 | `owl` | Asset bundles (`manifest['assets']` directives), OWL `Component` + `static template` linkage, `registry.category(...).add(...)`, `patch(...)`, and client QWeb (`t-name` / `t-inherit`). Supports `--bundle`, `--symbol`, `--only-local`. |
 | `routes` | HTTP/JSON-RPC controller inventory (`@http.route` paths, `type`, `auth`, `methods`, `csrf`, `readonly`), security flags (`public_auth`, `csrf_disabled`), and cross-addon route collisions. Supports `--path`, `--only-local`. |
+| `automations` | Inventory `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards (with related models). Supports `--model`, `--only-local`. |
+| `check-compat <module>` | Deterministic Odoo 16–20 breaking-change/deprecation audit (`attrs`/`states`, `<tree>`, `view_mode`, `owl="1"`, `_sql_constraints`, `groups_id`, legacy `ir.model.access.csv`, OWL 3 `useState`/`bus_service`/`static props`) + `migrations/` inventory (`exit 1` on errors). |
+| `config` | Inventory `ir.config_parameter` XML records (redacting secret values), `res.config.settings` `config_parameter="..."` fields, and `get_param`/`set_param` calls. Supports `--key`, `--only-local`. |
 | `xml <mod.xmlid>` | Full view/QWeb template inheritance tree (`<record model="ir.ui.view">`, `<template inherit_id>`, `<t t-call>`, `<xpath>` with exact canonical `path:line`). |
 | `verify-refs <module>` | **2-phase** reference & undeclared-dependency validator across XML (incl. `groups=`/`t-groups=`/`<attribute name="groups">`, `!`/`-` negation) and CSV (`exit 1` on errors). |
 | `verify-views <module>` | Static `<field name="...">` (incl. mixins, `_inherits`, inline subviews) and simple `<xpath>`/`position=` target validator across `depends` closure + cross-model ancestor views (`exit 1` on errors). |
@@ -44,6 +47,9 @@ odoo-inspect --format text security agent.approval --only-local
 odoo-inspect --format text actions stock.picking --only-local
 odoo-inspect --format text owl --only-local
 odoo-inspect --format text routes --only-local
+odoo-inspect --format text automations --only-local
+odoo-inspect --format text check-compat my_module --target 20.0
+odoo-inspect --format text config --only-local
 odoo-inspect --format text xml my_module.my_template
 odoo-inspect verify-refs my_module
 odoo-inspect verify-views my_module

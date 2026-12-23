@@ -17,7 +17,7 @@ Fast, **100% static**, read-only Rust CLI that answers deterministic structural 
 3. Doodba layout: `<doodba_root>/odoo/auto/addons` and/or `<doodba_root>/odoo/custom/src/addons.yaml` (commented entries ignored) plus core `<doodba_root>/odoo/custom/src/odoo/{addons,odoo/addons}`.
 4. Generic fallback: `--root` and its immediate subdirectories containing `__manifest__.py` (emitting a warning if no core `odoo/release.py` is located).
 
-## Subcommands (v0.3.0 — 13 Commands)
+## Subcommands (v0.4.0 — 16 Commands)
 
 All report items include canonical resolved `path` (following Doodba `auto/addons` symlinks), backward-compatible relative `file`, and `is_local` relative to `--root`. `model`, `field`, `method`, `views`, and `security` support `--only-local`.
 
@@ -56,3 +56,8 @@ All report items include canonical resolved `path` (following Doodba `auto/addon
 - [x] Slice 14 — `verify-views <module>` (static field & simple xpath validation with cross-model ancestor chains)
 - [x] Slice 15 — `owl` (`manifest['assets']`, OWL components, registries, `patch()`, client QWeb templates)
 - [x] Slice 16 — `routes` (`@http.route` inventory, security flags, route collision detection) & release `0.3.0`
+
+### v0.4
+- [x] Slice 18 — `automations` (`ir.cron`, `mail.template`, `base.automation`, `TransientModel` wizards)
+- [x] Slice 19 — `check-compat <module> --target <series>` (deterministic Odoo 16–20 rules + `migrations/` inventory)
+- [x] Slice 20 — `config` (`ir.config_parameter` inventory with secret redaction) & release `0.4.0`

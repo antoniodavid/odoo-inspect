@@ -2,6 +2,7 @@ pub mod actions_cmd;
 pub mod automations_cmd;
 pub mod cli;
 pub mod compat_cmd;
+pub mod config_cmd;
 pub mod env_cmd;
 pub mod graph;
 pub mod manifest;
