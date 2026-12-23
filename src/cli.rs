@@ -1,5 +1,6 @@
 use crate::actions_cmd::{inspect_actions, render_actions_text};
 use crate::automations_cmd::{inspect_automations, render_automations_text, AutomationsQuery};
+use crate::compat_cmd::{check_compat, render_compat_text};
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
@@ -190,6 +191,14 @@ pub enum Commands {
         /// Show only entries belonging to modules under --root
         #[arg(long)]
         only_local: bool,
+    },
+    /// Check module compatibility against a target Odoo series (exit 1 on breaking errors)
+    CheckCompat {
+        /// Target Odoo module technical name
+        module: String,
+        /// Target Odoo series (e.g. 17.0, 18.0, 19.0, 20.0)
+        #[arg(long, default_value = "20.0")]
+        target: String,
     },
 }
 
@@ -396,6 +405,15 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                 OutputFormat::Text => println!("{}", render_automations_text(&report)),
             }
             Ok(0)
+        }
+        Commands::CheckCompat { module, target } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = check_compat(&graph, &module, &target)?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_compat_text(&report)),
+            }
+            Ok(if report.ok { 0 } else { 1 })
         }
     }
 }
