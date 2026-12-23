@@ -4,6 +4,7 @@ use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
 use crate::security_cmd::{inspect_security, render_security_text};
 use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
+use crate::verify_views_cmd::{render_verify_views_text, verify_views};
 use crate::workspace::{resolve_workspace, WorkspaceOptions};
 use crate::xml_index::{
     inspect_model_views, inspect_xml_chain, render_verify_refs_text, render_views_text,
@@ -85,6 +86,11 @@ pub enum Commands {
     },
     /// Verify ref, inherit_id, t-call, model, and ACL CSV references in a module (exit 1 on errors)
     VerifyRefs {
+        /// Target Odoo module technical name
+        module: String,
+    },
+    /// Verify view <field name="..."> and simple <xpath>/position= targets against depends closure (exit 1 on errors)
+    VerifyViews {
         /// Target Odoo module technical name
         module: String,
     },
@@ -210,6 +216,15 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_verify_refs_text(&report)),
+            }
+            Ok(if report.ok { 0 } else { 1 })
+        }
+        Commands::VerifyViews { module } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = verify_views(&graph, &module)?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_verify_views_text(&report)),
             }
             Ok(if report.ok { 0 } else { 1 })
         }

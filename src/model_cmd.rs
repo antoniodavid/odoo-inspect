@@ -195,6 +195,164 @@ pub fn collect_all_model_names(graph: &ModuleGraph, module_names: &[String]) -> 
         .collect::<BTreeSet<String>>()
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ModelSchema {
+    pub fields: BTreeMap<String, Option<String>>,
+    pub inherits: BTreeSet<String>,
+    pub delegates: Vec<(String, String)>,
+}
+
+pub fn collect_model_schemas(
+    graph: &ModuleGraph,
+    module_names: &[String],
+) -> BTreeMap<String, ModelSchema> {
+    let targets: Vec<PathBuf> = module_names
+        .iter()
+        .filter_map(|n| graph.modules.get(n).map(|m| m.path.clone()))
+        .collect();
+
+    let entries: Vec<(String, ModelSchema)> = targets
+        .par_iter()
+        .flat_map(|mod_path| {
+            let mut out = Vec::new();
+            for py_file in walk_py_files(mod_path, false) {
+                let Ok(src) = fs::read_to_string(&py_file) else {
+                    continue;
+                };
+                if !src.contains("_name") && !src.contains("_inherit") {
+                    continue;
+                }
+                let mut parser = Parser::new();
+                let lang = tree_sitter_python::LANGUAGE.into();
+                if parser.set_language(&lang).is_err() {
+                    continue;
+                }
+                let Some(tree) = parser.parse(&src, None) else {
+                    continue;
+                };
+                let bytes = src.as_bytes();
+                walk_classes(tree.root_node(), &mut |class_node| {
+                    let Some(body) = class_node.child_by_field_name("body") else {
+                        return;
+                    };
+                    let (model_name, inherits, delegates) = read_class_model_meta(body, bytes);
+                    let cls_models: Vec<String> = if let Some(ref n) = model_name {
+                        vec![n.clone()]
+                    } else {
+                        inherits.clone()
+                    };
+                    if cls_models.is_empty() {
+                        return;
+                    }
+                    let (fields, _, _) = read_class_members(body, bytes);
+                    for m in cls_models {
+                        let mut schema = ModelSchema::default();
+                        for f in &fields {
+                            schema
+                                .fields
+                                .insert(f.name.clone(), f.comodel_name.clone());
+                        }
+                        if model_name.as_deref() == Some(m.as_str()) {
+                            for inh in &inherits {
+                                if inh != &m {
+                                    schema.inherits.insert(inh.clone());
+                                }
+                            }
+                            schema.delegates.extend(delegates.iter().cloned());
+                        } else {
+                            // Extension class inheriting multiple mixins: inherit fields from sibling entries
+                            for inh in &inherits {
+                                if inh != &m {
+                                    schema.inherits.insert(inh.clone());
+                                }
+                            }
+                            schema.delegates.extend(delegates.iter().cloned());
+                        }
+                        out.push((m, schema));
+                    }
+                });
+            }
+            out
+        })
+        .collect();
+
+    let mut merged: BTreeMap<String, ModelSchema> = BTreeMap::new();
+    for (m, s) in entries {
+        let dst = merged.entry(m).or_default();
+        for (fname, comodel) in s.fields {
+            dst.fields
+                .entry(fname)
+                .and_modify(|existing| {
+                    if existing.is_none() && comodel.is_some() {
+                        *existing = comodel.clone();
+                    }
+                })
+                .or_insert(comodel);
+        }
+        dst.inherits.extend(s.inherits);
+        for d in s.delegates {
+            if !dst.delegates.contains(&d) {
+                dst.delegates.push(d);
+            }
+        }
+    }
+    merged
+}
+
+pub fn resolve_effective_fields(
+    schemas: &BTreeMap<String, ModelSchema>,
+    model: &str,
+) -> Option<BTreeMap<String, Option<String>>> {
+    if !schemas.contains_key(model) {
+        return None;
+    }
+    let mut result: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut visited = BTreeSet::new();
+    let mut stack = vec![model.to_string()];
+
+    while let Some(cur) = stack.pop() {
+        if !visited.insert(cur.clone()) {
+            continue;
+        }
+        let Some(schema) = schemas.get(&cur) else {
+            continue;
+        };
+        for (fname, comodel) in &schema.fields {
+            result
+                .entry(fname.clone())
+                .and_modify(|existing| {
+                    if existing.is_none() && comodel.is_some() {
+                        *existing = comodel.clone();
+                    }
+                })
+                .or_insert_with(|| comodel.clone());
+        }
+        for inh in &schema.inherits {
+            if !visited.contains(inh) {
+                stack.push(inh.clone());
+            }
+        }
+        for (del_model, _del_field) in &schema.delegates {
+            if !visited.contains(del_model) {
+                stack.push(del_model.clone());
+            }
+        }
+    }
+
+    for magic in [
+        "id",
+        "display_name",
+        "create_uid",
+        "create_date",
+        "write_uid",
+        "write_date",
+        "__last_update",
+    ] {
+        result.entry(magic.to_string()).or_insert(None);
+    }
+    Some(result)
+}
+
 #[derive(Debug, Clone)]
 pub struct CrossModelReactiveHit {
     pub module: String,

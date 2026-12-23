@@ -6,5 +6,6 @@ pub mod manifest;
 pub mod model_cmd;
 pub mod security_cmd;
 pub mod symbol_cmd;
+pub mod verify_views_cmd;
 pub mod workspace;
 pub mod xml_index;
