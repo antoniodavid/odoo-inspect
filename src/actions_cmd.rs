@@ -13,14 +13,23 @@ pub struct ActWindowInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub res_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub binding_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub view_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub view_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub domain: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<String>,
 }
 
@@ -32,12 +41,19 @@ pub struct ReportActionInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub binding_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub report_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub report_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub report_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub print_report_name: Option<String>,
 }
 
@@ -49,10 +65,15 @@ pub struct ServerActionInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub binding_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub code_snippet: Option<String>,
 }
 
@@ -64,9 +85,13 @@ pub struct ClientActionInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
 }
 
@@ -78,24 +103,36 @@ pub struct MenuEntryInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub breadcrumb: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActionsReport {
     pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub act_windows: Vec<ActWindowInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reports: Vec<ReportActionInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub server_actions: Vec<ServerActionInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub client_actions: Vec<ClientActionInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub menus: Vec<MenuEntryInfo>,
 }
 

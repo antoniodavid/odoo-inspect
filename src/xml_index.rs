@@ -20,16 +20,23 @@ pub struct XmlDef {
     pub module: String,
     pub is_local: bool,
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub view_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inherit_id: Option<String>,
     pub priority: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub xpaths: Vec<XpathOp>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub t_calls: Vec<String>,
 }
 
@@ -39,21 +46,26 @@ pub struct ModelViewEntry {
     pub module: String,
     pub is_local: bool,
     pub priority: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extensions: Vec<XmlTreeNode>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelViewsReport {
     pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
     pub base_views_count: usize,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub by_type: BTreeMap<String, Vec<ModelViewEntry>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub orphan_extensions: Vec<XmlDef>,
 }
 
@@ -64,11 +76,14 @@ pub struct XmlTreeNode {
     pub is_local: bool,
     pub kind: String,
     pub priority: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub xpaths: Vec<XpathOp>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<XmlTreeNode>,
 }
 
@@ -76,12 +91,18 @@ pub struct XmlTreeNode {
 pub struct XmlChainReport {
     pub query: String,
     pub found: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub modules_scanned: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ancestors: Vec<XmlDef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<XmlDef>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub descendants: Vec<XmlTreeNode>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub t_calls_out: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub t_calls_in: Vec<String>,
 }
 
@@ -103,9 +124,13 @@ pub struct VerifyRefsReport {
     pub modules_scanned: usize,
     pub refs_checked: usize,
     pub models_checked: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_refs: Vec<RefFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub undeclared_dependencies: Vec<RefFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dynamic_refs: Vec<RefFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub xml_parse_errors: Vec<String>,
 }
 

@@ -15,28 +15,42 @@ pub struct Discrepancy {
 #[derive(Debug, Clone, Serialize)]
 pub struct LocalAddonInfo {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub series: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct EnvReport {
     pub root: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odoo_src: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub release_series: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub release_version_info: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub git_branch: Option<String>,
     pub edition: String,
     pub enterprise_present_inactive: bool,
     pub source_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub config_file: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub addons_yaml: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub addons_paths: Vec<PathBuf>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remappings: Vec<PathRemapping>,
     pub local_addons_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub local_manifest_series: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub local_addons_sample: Vec<LocalAddonInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub discrepancies: Vec<Discrepancy>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 

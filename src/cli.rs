@@ -1,17 +1,19 @@
 use crate::actions_cmd::{inspect_actions, render_actions_text};
 use crate::automations_cmd::{inspect_automations, render_automations_text, AutomationsQuery};
-use crate::compat_cmd::{check_compat, render_compat_text};
+use crate::compat_cmd::{check_compat, render_compat_text, to_view as compat_to_view};
 use crate::config_cmd::{inspect_config, render_config_text, ConfigQuery};
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
-use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
+use crate::model_cmd::{
+    apply_model_filter, inspect_model, render_model_text, ModelQuery, ModelSection,
+};
 use crate::owl_cmd::{inspect_owl, render_owl_text, OwlQuery};
 use crate::routes_cmd::{inspect_routes, render_routes_text, RoutesQuery};
 use crate::security_cmd::{inspect_security, render_security_text};
 use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
 use crate::verify_cmd::{
     render_compat_sarif, render_verify_refs_sarif, render_verify_sarif, render_verify_text,
-    render_verify_views_sarif, run_verify,
+    render_verify_views_sarif, run_verify, to_view as verify_to_view,
 };
 use crate::verify_views_cmd::{render_verify_views_text, verify_views};
 use crate::workspace::{render_odools_toml, resolve_workspace, WorkspaceOptions};
@@ -54,7 +56,7 @@ pub struct Cli {
     pub odoo_src: Option<PathBuf>,
 
     /// Output format
-    #[arg(long, value_enum, default_value = "json", global = true)]
+    #[arg(long, value_enum, default_value = "json-compact", global = true)]
     pub format: OutputFormat,
 
     #[command(subcommand)]
@@ -69,6 +71,9 @@ pub enum Commands {
     Deps {
         /// Target Odoo module technical name
         module: String,
+        /// Include the full search_universe array (names, versions, and resolved paths)
+        #[arg(long)]
+        with_universe: bool,
     },
     /// Trace _name/_inherit/_inherits chain, fields, methods, constraints, and ACLs for a model
     Model {
@@ -86,6 +91,12 @@ pub enum Commands {
         /// Show only contributions belonging to modules under --root
         #[arg(long)]
         only_local: bool,
+        /// Include only selected section(s): fields, methods, constraints, acls (comma-separated or repeatable)
+        #[arg(long, value_enum, value_delimiter = ',')]
+        section: Vec<ModelSection>,
+        /// Return inheritance chain and member counts without listing fields/methods/constraints/ACLs
+        #[arg(long)]
+        summary: bool,
     },
     /// Trace full view/QWeb template inheritance tree (ancestors, descendants, xpath, t-call)
     Xml {
@@ -182,6 +193,9 @@ pub enum Commands {
         /// Show only entries belonging to modules under --root
         #[arg(long)]
         only_local: bool,
+        /// Scan the full workspace instead of defaulting to local addons
+        #[arg(long)]
+        all: bool,
     },
     /// Inventory HTTP/JSON-RPC controller routes, security flags, and route overrides/collisions
     Routes {
@@ -194,6 +208,9 @@ pub enum Commands {
         /// Show only local routes (while preserving collision detection against external modules)
         #[arg(long)]
         only_local: bool,
+        /// Scan the full workspace instead of defaulting to local addons
+        #[arg(long)]
+        all: bool,
     },
     /// Inventory ir.cron, mail.template, base.automation, and TransientModel wizards
     Automations {
@@ -206,6 +223,9 @@ pub enum Commands {
         /// Show only entries belonging to modules under --root
         #[arg(long)]
         only_local: bool,
+        /// Scan the full workspace instead of defaulting to local addons
+        #[arg(long)]
+        all: bool,
     },
     /// Check module compatibility against a target Odoo series (exit 1 on breaking errors)
     CheckCompat {
@@ -226,6 +246,9 @@ pub enum Commands {
         /// Show only entries belonging to modules under --root
         #[arg(long)]
         only_local: bool,
+        /// Scan the full workspace instead of defaulting to local addons
+        #[arg(long)]
+        all: bool,
     },
     /// Print a ready-to-use odools.toml configuration resolved from the current workspace
     InitOdools,
@@ -245,9 +268,15 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             print_value(cli.format, &report, render_env_text, None)?;
             Ok(0)
         }
-        Commands::Deps { module } => {
+        Commands::Deps {
+            module,
+            with_universe,
+        } => {
             let graph = ModuleGraph::build(&ws);
-            let report = graph.deps_report(&module)?;
+            let mut report = graph.deps_report(&module)?;
+            if !with_universe {
+                report.search_universe.clear();
+            }
             print_value(cli.format, &report, render_deps_text, None)?;
             Ok(0)
         }
@@ -257,9 +286,11 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             limit,
             include_tests,
             only_local,
+            section,
+            summary,
         } => {
             let graph = ModuleGraph::build(&ws);
-            let report = inspect_model(
+            let mut report = inspect_model(
                 &graph,
                 &ModelQuery {
                     model: &model,
@@ -269,6 +300,7 @@ pub fn run(cli: Cli) -> Result<i32, String> {
                     only_local,
                 },
             )?;
+            apply_model_filter(&mut report, &section, summary);
             print_value(cli.format, &report, render_model_text, None)?;
             Ok(0)
         }
@@ -281,12 +313,12 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         Commands::Verify { module, target } => {
             let graph = ModuleGraph::build(&ws);
             let report = run_verify(&graph, &module, target.as_deref())?;
-            print_value(
-                cli.format,
-                &report,
-                render_verify_text,
-                Some(render_verify_sarif),
-            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&verify_to_view(&report))?,
+                OutputFormat::JsonCompact => print_json_compact(&verify_to_view(&report))?,
+                OutputFormat::Text => println!("{}", render_verify_text(&report)),
+                OutputFormat::Sarif => println!("{}", render_verify_sarif(&report)),
+            }
             Ok(if report.ok { 0 } else { 1 })
         }
         Commands::VerifyRefs { module } => {
@@ -366,15 +398,18 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             bundle,
             symbol,
             only_local,
+            all,
         } => {
             let graph = ModuleGraph::build(&ws);
+            let effective_local =
+                resolve_inventory_only_local(&graph, module.as_deref(), only_local, all);
             let report = inspect_owl(
                 &graph,
                 &OwlQuery {
                     scope_module: module.as_deref(),
                     bundle: bundle.as_deref(),
                     symbol: symbol.as_deref(),
-                    only_local,
+                    only_local: effective_local,
                 },
             )?;
             print_value(cli.format, &report, render_owl_text, None)?;
@@ -384,14 +419,17 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             module,
             path,
             only_local,
+            all,
         } => {
             let graph = ModuleGraph::build(&ws);
+            let effective_local =
+                resolve_inventory_only_local(&graph, module.as_deref(), only_local, all);
             let report = inspect_routes(
                 &graph,
                 &RoutesQuery {
                     scope_module: module.as_deref(),
                     path_prefix: path.as_deref(),
-                    only_local,
+                    only_local: effective_local,
                 },
             )?;
             print_value(cli.format, &report, render_routes_text, None)?;
@@ -401,14 +439,17 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             model,
             module,
             only_local,
+            all,
         } => {
             let graph = ModuleGraph::build(&ws);
+            let effective_local =
+                resolve_inventory_only_local(&graph, module.as_deref(), only_local, all);
             let report = inspect_automations(
                 &graph,
                 &AutomationsQuery {
                     model: model.as_deref(),
                     scope_module: module.as_deref(),
-                    only_local,
+                    only_local: effective_local,
                 },
             )?;
             print_value(cli.format, &report, render_automations_text, None)?;
@@ -417,26 +458,29 @@ pub fn run(cli: Cli) -> Result<i32, String> {
         Commands::CheckCompat { module, target } => {
             let graph = ModuleGraph::build(&ws);
             let report = check_compat(&graph, &module, &target)?;
-            print_value(
-                cli.format,
-                &report,
-                render_compat_text,
-                Some(render_compat_sarif),
-            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&compat_to_view(&report))?,
+                OutputFormat::JsonCompact => print_json_compact(&compat_to_view(&report))?,
+                OutputFormat::Text => println!("{}", render_compat_text(&report)),
+                OutputFormat::Sarif => println!("{}", render_compat_sarif(&report)),
+            }
             Ok(if report.ok { 0 } else { 1 })
         }
         Commands::Config {
             module,
             key,
             only_local,
+            all,
         } => {
             let graph = ModuleGraph::build(&ws);
+            let effective_local =
+                resolve_inventory_only_local(&graph, module.as_deref(), only_local, all);
             let report = inspect_config(
                 &graph,
                 &ConfigQuery {
                     scope_module: module.as_deref(),
                     key_filter: key.as_deref(),
-                    only_local,
+                    only_local: effective_local,
                 },
             )?;
             print_value(cli.format, &report, render_config_text, None)?;
@@ -446,6 +490,23 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             println!("{}", render_odools_toml(&ws));
             Ok(0)
         }
+    }
+}
+
+fn resolve_inventory_only_local(
+    graph: &ModuleGraph,
+    scope_module: Option<&str>,
+    only_local: bool,
+    all: bool,
+) -> bool {
+    if all {
+        false
+    } else if only_local {
+        true
+    } else if scope_module.is_some() {
+        false
+    } else {
+        graph.has_local_modules()
     }
 }
 

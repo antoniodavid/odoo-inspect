@@ -21,13 +21,20 @@ pub struct PathRemapping {
 #[derive(Debug, Clone, Serialize)]
 pub struct ResolvedWorkspace {
     pub root: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odoo_src: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub addons_paths: Vec<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub config_file: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub addons_yaml: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odools_toml: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remappings: Vec<PathRemapping>,
     pub source_kind: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 

@@ -44,23 +44,23 @@ Docs & machine-readable guides: [Documentation Site](https://antoniodavid.github
 cargo install --git https://github.com/antoniodavid/odoo-inspect
 ```
 
-## Subcommands (v0.5.0 — 18 Commands)
+## Subcommands (v0.6.0 — 18 Commands)
 
 | Subcommand | Purpose |
 |---|---|
 | `env` | Detect `odoo/release.py` series, local manifest versions, git branch, edition (`community`/`enterprise`), resolved `addons_path`, Doodba `/opt/odoo/` remaps, `odools.toml`, and named **discrepancies**. |
-| `deps <module>` | Transitive `depends` (topological load order), active reverse dependents, satisfied `auto_install` bridges, missing deps, and search-universe paths (`is_local`). |
-| `model <model>` | `_name` / `_inherit` / `_inherits` chain ordered by module load order, fields, methods/decorators, constraints (`_sql_constraints` & `models.Constraint`), and ACL rows. Supports `--only-local`. |
+| `deps <module>` | Transitive `depends` (topological load order), active reverse dependents, satisfied `auto_install` bridges, missing deps, and `search_universe_count` (pass `--with-universe` to include full paths/versions). |
+| `model <model>` | `_name` / `_inherit` / `_inherits` chain ordered by module load order, fields, methods/decorators, constraints (`_sql_constraints` & `models.Constraint`), and ACL rows. Supports `--only-local`, `--summary`, and `--section fields,methods,constraints,acls`. |
 | `field <model.field>` | Field overrides in load order, reactive methods (same-model and cross-model `<rel>.<field>`), and XML/QWeb view usages. Supports `--only-local`. |
 | `method <model.method>` | Topological override chain with signature, decorators, canonical `path:line`, and `super()` chain-break detection (preserved across full chain with `--only-local`). |
 | `views <model>` | Base views grouped by type (`form`, `list`/`tree`, `kanban`, `search`, …) with recursive inheritance trees and `<xpath>`. `--only-local` prunes siblings while preserving parent chains. |
 | `security <model>` | Unified ACLs (`ir.model.access.csv` + Odoo 20 `ir.access.csv` `operation`/`domain`), `ir.rule` record rules (global vs group), and field `groups=`. Supports `--only-local`. |
 | `actions <model>` | UI entrypoint bridge: `menuitem` breadcrumbs → `ir.actions.act_window` / `report` / `server` / `client` (domain, context, QWeb report template, OWL tag). Supports `--only-local`. |
-| `owl` | Asset bundles (`manifest['assets']` directives), OWL `Component` + `template_path`, `registry.category(...).add(...)`, `patch(...)`, and client QWeb (`t-name`/`t-inherit`). Supports `--bundle`, `--symbol`, `--only-local`. |
-| `routes` | HTTP/JSON-RPC controller inventory (`@http.route` paths, `type`, `auth`, `methods`, `csrf`, `readonly`), security flags (`public_auth`, `csrf_disabled`), and cross-addon route collisions. Supports `--path`, `--only-local`. |
-| `automations` | Inventory `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards (with related models). Supports `--model`, `--only-local`. |
-| `check-compat <module>` | Deterministic Odoo 16–20 breaking-change audit + `migrations/` script inventory (`exit 1` on errors). |
-| `config` | Inventory `ir.config_parameter` XML (secrets redacted), `res.config.settings` `config_parameter="..."` fields, and `get_param`/`set_param` calls. Supports `--key`, `--only-local`. |
+| `owl` | Asset bundles (`manifest['assets']` directives), OWL `Component` + `template_path`, `registry.category(...).add(...)`, `patch(...)`, and client QWeb (`t-name`/`t-inherit`). Defaults to local addons; pass `--all` for full workspace, or `--bundle`, `--symbol`, `--module`. |
+| `routes` | HTTP/JSON-RPC controller inventory (`@http.route` paths, `type`, `auth`, `methods`, `csrf`, `readonly`), security flags (`public_auth`, `csrf_disabled`), and cross-addon route collisions. Defaults to local addons (still detecting external collisions); pass `--all` for full workspace, or `--path`, `--module`. |
+| `automations` | Inventory `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards (with related models). Defaults to local addons; pass `--all` for full workspace, or `--model`, `--module`. |
+| `check-compat <module>` | Deterministic Odoo 16–20 breaking-change audit + `migrations/` script inventory (`exit 1` on errors). Groups repeated findings in text/JSON (`lines: [...]`); keeps per-line results in SARIF. |
+| `config` | Inventory `ir.config_parameter` XML (secrets redacted), `res.config.settings` `config_parameter="..."` fields, and `get_param`/`set_param` calls. Defaults to local addons; pass `--all` for full workspace, or `--key`, `--module`. |
 | `xml <mod.xmlid>` | Full view/QWeb template inheritance tree (`<record>`, `<template inherit_id>`, `<t t-call>`, `<xpath>`). |
 | `verify <module>` | CI meta-command running `verify-refs` + `verify-views` (+ optional `--target <series>` `check-compat`) in one call (`exit 1` on errors). |
 | `verify-refs <module>` | 2-phase reference & undeclared-dependency validator across XML (incl. `groups=`/`t-groups=`/`<attribute name="groups">`, `!`/`-` negation) and CSV (`exit 1` on errors). |
@@ -69,10 +69,10 @@ cargo install --git https://github.com/antoniodavid/odoo-inspect
 
 ## Output Formats
 
-- `--format json` *(default)* — pretty-printed JSON with canonical resolved `path`, backward-compatible relative `file`, and `is_local`.
-- `--format json-compact` — single-line JSON (saves ~25–35% tokens for LLM agents).
+- `--format json-compact` *(default)* — single-line JSON omitting `null` fields and empty arrays/maps for minimal LLM token usage.
+- `--format json` — pretty-printed JSON with canonical resolved `path`, backward-compatible relative `file`, and `is_local`.
 - `--format text` — concise human/agent-readable summary with `path:line` and `[local]` tags.
-- `--format sarif` — **SARIF 2.1.0** for GitHub Code Scanning (`verify`, `verify-refs`, `verify-views`, `check-compat`).
+- `--format sarif` — **SARIF 2.1.0** for GitHub Code Scanning (`verify`, `verify-refs`, `verify-views`, `check-compat`; emits one result per line).
 
 ## Workspace Resolution Cascade
 

@@ -30,7 +30,9 @@ pub struct ReactiveMethod {
     pub line: usize,
     pub class_name: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reasons: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorators: Vec<String>,
 }
 
@@ -55,7 +57,9 @@ pub struct CrossModelReactiveMethod {
     pub line: usize,
     pub class_name: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reasons: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorators: Vec<String>,
 }
 
@@ -63,13 +67,18 @@ pub struct CrossModelReactiveMethod {
 pub struct FieldReport {
     pub model: String,
     pub field: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub definitions: Vec<FieldOccurrence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reactive_methods: Vec<ReactiveMethod>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cross_model_reactive_methods: Vec<CrossModelReactiveMethod>,
     pub view_usages_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub view_usages: Vec<FieldViewUsage>,
     pub view_usages_truncated: bool,
 }

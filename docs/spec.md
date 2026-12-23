@@ -17,9 +17,9 @@ Fast, **100% static**, read-only Rust CLI that answers deterministic structural 
 3. Doodba layout: `<doodba_root>/odoo/auto/addons` and/or `<doodba_root>/odoo/custom/src/addons.yaml` (commented entries ignored) plus core `<doodba_root>/odoo/custom/src/odoo/{addons,odoo/addons}`.
 4. Generic fallback: `--root` and its immediate subdirectories containing `__manifest__.py` (emitting a warning if no core `odoo/release.py` is located).
 
-## Subcommands (v0.5.0 — 18 Commands)
+## Subcommands (v0.6.0 — 18 Commands)
 
-All report items include canonical resolved `path` (following Doodba `auto/addons` symlinks), backward-compatible relative `file`, and `is_local` relative to `--root`. `model`, `field`, `method`, `views`, and `security` support `--only-local`.
+All report items include canonical resolved `path` (following Doodba `auto/addons` symlinks), backward-compatible relative `file`, and `is_local` relative to `--root`. Default format is single-line `json-compact` omitting `null` fields and empty lists; `installable: False` modules are excluded from the active `ModuleGraph`. `owl`, `routes`, `automations`, and `config` default to local scope when `--root` has local addons (pass `--all` for full workspace). `model` supports `--summary` and `--section fields,methods,constraints,acls`. `deps` omits `search_universe` unless `--with-universe` is passed. `check-compat` groups repeated findings in text/JSON (`lines: [...]`) while keeping per-line results in SARIF.
 
 | Subcommand | Output |
 |---|---|
@@ -65,4 +65,5 @@ All report items include canonical resolved `path` (following Doodba `auto/addon
 ### v0.5
 - [x] Slice 22 — `verify <module>` meta-command, `--format json-compact`, and `--format sarif` (SARIF 2.1.0)
 - [x] Slice 23 — `odools.toml` discovery, `init-odools`, and fast `--only-local` `field` scan
-- [x] Slice 24 — `#[cfg(unix)]` test guards, real-binary CLI E2E suite, CI/release workflows, and public `v0.5.0` docs
+### v0.6
+- [x] Slice 25 — `v0.6.0`: `json-compact` default, `skip_serializing_if` for `null`/empty lists, `deps` omits `search_universe` by default (`--with-universe`), local-by-default inventory (`owl`, `routes`, `automations`, `config`) + `--all`, `model --summary`/`--section`, grouped `check-compat` findings (per-line SARIF), and `installable: False` filtering

@@ -1,4 +1,5 @@
 use crate::graph::ModuleGraph;
+use clap::ValueEnum;
 use ignore::WalkBuilder;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -7,21 +8,40 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tree_sitter::{Node, Parser};
 
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub enum ModelSection {
+    Fields,
+    Methods,
+    Constraints,
+    Acls,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct FieldInfo {
     pub name: String,
     pub field_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub comodel_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub compute: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inverse: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub related: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub store: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub readonly: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<String>,
     pub selection_add: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tracking: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub check_company: Option<bool>,
     pub line: usize,
 }
@@ -30,7 +50,9 @@ pub struct FieldInfo {
 pub struct MethodInfo {
     pub name: String,
     pub params: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorators: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub decorator_targets: Vec<String>,
     pub calls_super: bool,
     pub line: usize,
@@ -51,10 +73,20 @@ pub struct ModelContribution {
     pub file: String,
     pub line: usize,
     pub class_name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub base_classes: Vec<String>,
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub methods_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub constraints_count: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<FieldInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<MethodInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<ConstraintInfo>,
 }
 
@@ -69,19 +101,57 @@ pub struct AclRow {
     pub model_id: String,
     pub group_id: String,
     pub permissions: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub domain: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelReport {
     pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
     pub contributions_count: usize,
     pub truncated: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub contributions: Vec<ModelContribution>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acl_rows: Vec<AclRow>,
+}
+
+pub fn apply_model_filter(report: &mut ModelReport, sections: &[ModelSection], summary: bool) {
+    if !summary && sections.is_empty() {
+        return;
+    }
+    let keep_fields = !summary && sections.contains(&ModelSection::Fields);
+    let keep_methods = !summary && sections.contains(&ModelSection::Methods);
+    let keep_constraints = !summary && sections.contains(&ModelSection::Constraints);
+    let keep_acls = !summary && sections.contains(&ModelSection::Acls);
+
+    for c in &mut report.contributions {
+        if !keep_fields {
+            if !c.fields.is_empty() {
+                c.fields_count = Some(c.fields.len());
+            }
+            c.fields.clear();
+        }
+        if !keep_methods {
+            if !c.methods.is_empty() {
+                c.methods_count = Some(c.methods.len());
+            }
+            c.methods.clear();
+        }
+        if !keep_constraints {
+            if !c.constraints.is_empty() {
+                c.constraints_count = Some(c.constraints.len());
+            }
+            c.constraints.clear();
+        }
+    }
+    if !keep_acls {
+        report.acl_rows.clear();
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -714,6 +784,9 @@ fn parse_model_contributions(
             class_name,
             base_classes,
             kind,
+            fields_count: None,
+            methods_count: None,
+            constraints_count: None,
             fields,
             methods,
             constraints,
@@ -1284,8 +1357,23 @@ pub fn render_model_text(r: &ModelReport) -> String {
 
     for c in &r.contributions {
         let tag = if c.is_local { " [local]" } else { "" };
+        let mut counts = Vec::new();
+        if let Some(n) = c.fields_count {
+            counts.push(format!("fields={n}"));
+        }
+        if let Some(n) = c.methods_count {
+            counts.push(format!("methods={n}"));
+        }
+        if let Some(n) = c.constraints_count {
+            counts.push(format!("constraints={n}"));
+        }
+        let counts_note = if counts.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", counts.join(", "))
+        };
         lines.push(format!(
-            "\n[{}]{tag} {} ({}:{}) class {} [{}]",
+            "\n[{}]{tag} {} ({}:{}) class {} [{}]{counts_note}",
             c.module,
             c.kind,
             c.path,

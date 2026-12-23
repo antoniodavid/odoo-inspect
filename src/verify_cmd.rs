@@ -1,4 +1,6 @@
-use crate::compat_cmd::{check_compat, render_compat_text, CompatReport};
+use crate::compat_cmd::{
+    check_compat, render_compat_text, to_view as compat_to_view, CompatReport, CompatReportView,
+};
 use crate::graph::ModuleGraph;
 use crate::verify_views_cmd::{render_verify_views_text, verify_views, VerifyViewsReport};
 use crate::xml_index::{render_verify_refs_text, verify_refs, VerifyRefsReport};
@@ -11,7 +13,28 @@ pub struct VerifyReport {
     pub ok: bool,
     pub refs: VerifyRefsReport,
     pub views: VerifyViewsReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub compat: Option<CompatReport>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VerifyReportView {
+    pub module: String,
+    pub ok: bool,
+    pub refs: VerifyRefsReport,
+    pub views: VerifyViewsReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<CompatReportView>,
+}
+
+pub fn to_view(r: &VerifyReport) -> VerifyReportView {
+    VerifyReportView {
+        module: r.module.clone(),
+        ok: r.ok,
+        refs: r.refs.clone(),
+        views: r.views.clone(),
+        compat: r.compat.as_ref().map(compat_to_view),
+    }
 }
 
 pub fn run_verify(

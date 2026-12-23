@@ -10,11 +10,14 @@ pub struct RecordRuleInfo {
     pub module: String,
     pub is_local: bool,
     pub xmlid: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub domain_force: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<String>,
     pub global: bool,
     pub permissions: String,
@@ -34,11 +37,15 @@ pub struct FieldGroupInfo {
 #[derive(Debug, Clone, Serialize)]
 pub struct SecurityReport {
     pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acl_rows: Vec<AclRow>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub record_rules: Vec<RecordRuleInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub field_groups: Vec<FieldGroupInfo>,
 }
 

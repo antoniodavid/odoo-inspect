@@ -16,11 +16,16 @@ pub struct CronInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interval_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interval_type: Option<String>,
     pub active: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub code_snippet: Option<String>,
 }
 
@@ -32,9 +37,13 @@ pub struct MailTemplateInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub email_to: Option<String>,
 }
 
@@ -46,10 +55,15 @@ pub struct BaseAutomationInfo {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub filter_domain: Option<String>,
     pub active: bool,
 }
@@ -60,7 +74,9 @@ pub struct WizardInfo {
     pub is_local: bool,
     pub model: String,
     pub class_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub related_models: Vec<String>,
     pub path: String,
     pub file: String,
@@ -69,13 +85,19 @@ pub struct WizardInfo {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AutomationsReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_filter: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub crons: Vec<CronInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mail_templates: Vec<MailTemplateInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub base_automations: Vec<BaseAutomationInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub wizards: Vec<WizardInfo>,
 }
 
@@ -532,6 +554,13 @@ pub fn inspect_automations(
             .into_iter()
             .map(|m| m.name)
             .collect()
+    } else if query.only_local {
+        graph
+            .load_order
+            .iter()
+            .filter(|m| graph.is_local_module(m))
+            .cloned()
+            .collect()
     } else {
         graph.load_order.clone()
     };
@@ -583,7 +612,11 @@ pub fn inspect_automations(
 
 pub fn render_automations_text(r: &AutomationsReport) -> String {
     let mut lines = Vec::new();
-    let local_note = if r.only_local { " [only-local]" } else { "" };
+    let local_note = if r.only_local {
+        " [only-local; pass --all for full workspace]"
+    } else {
+        ""
+    };
     let model_note = r
         .model_filter
         .as_deref()

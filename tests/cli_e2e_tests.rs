@@ -19,7 +19,7 @@ fn cli_reports_version_and_handles_invalid_usage() {
     let ver = bin().arg("--version").output().unwrap();
     assert_eq!(ver.status.code(), Some(0));
     let out = String::from_utf8_lossy(&ver.stdout);
-    assert!(out.contains("odoo-inspect 0.5.0"), "got: {out}");
+    assert!(out.contains("odoo-inspect 0.6.0"), "got: {out}");
 
     let bad_cmd = bin().arg("no-such-command").output().unwrap();
     assert_eq!(bad_cmd.status.code(), Some(2));
@@ -78,22 +78,29 @@ fn cli_supports_json_compact_text_and_sarif_verify_exit_codes() {
 </odoo>"#,
     );
 
-    // env --format json vs json-compact vs text
-    let json_compact = bin()
-        .args([
-            "--root",
-            root.to_str().unwrap(),
-            "--format",
-            "json-compact",
-            "env",
-        ])
+    // Default format is single-line json-compact; --format json is pretty multi-line
+    let default_out = bin()
+        .args(["--root", root.to_str().unwrap(), "env"])
         .output()
         .unwrap();
-    assert_eq!(json_compact.status.code(), Some(0));
-    let compact_str = String::from_utf8_lossy(&json_compact.stdout);
-    assert_eq!(compact_str.trim().lines().count(), 1);
-    let parsed: serde_json::Value = serde_json::from_str(&compact_str).unwrap();
+    assert_eq!(default_out.status.code(), Some(0));
+    let default_str = String::from_utf8_lossy(&default_out.stdout);
+    assert_eq!(default_str.trim().lines().count(), 1);
+    let parsed: serde_json::Value = serde_json::from_str(&default_str).unwrap();
     assert!(parsed["addons_paths"].is_array());
+
+    let pretty_out = bin()
+        .args(["--root", root.to_str().unwrap(), "--format", "json", "env"])
+        .output()
+        .unwrap();
+    assert_eq!(pretty_out.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&pretty_out.stdout)
+            .trim()
+            .lines()
+            .count()
+            > 1
+    );
 
     let text_out = bin()
         .args(["--root", root.to_str().unwrap(), "--format", "text", "env"])

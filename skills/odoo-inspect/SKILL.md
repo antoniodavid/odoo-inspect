@@ -4,7 +4,7 @@ description: "Use when inspecting, auditing, or verifying an Odoo 16-20 codebase
 license: MIT
 metadata:
   author: antoniodavid
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # `odoo-inspect`
@@ -37,26 +37,27 @@ Done when `odoo-inspect --version` succeeds.
 
 - **Run directly from the addon repository working directory.** `--root .` auto-detects `odoo.conf` (remapping Doodba `/opt/odoo/` container paths), `odools.toml`, `addons.yaml`, and core `odoo/release.py`. Pass `--root`, `--config`, `--addons-path`, or `--odoo-src` only when inspecting outside the current directory.
 - **Skip `--help` probing** — use the command signatures below directly.
-- **Prefer `--format text`** for compact reading. Use `--format json-compact` when parsing structured fields, and `--format sarif` for CI uploads (`verify`, `verify-refs`, `verify-views`, `check-compat`).
-- **Pass `--only-local`** on `model`, `field`, `method`, `views`, `security`, `actions`, `owl`, `routes`, `automations`, and `config` when scoping to the current repo. It still preserves required `inherit_id` parent chains in `views`, full-chain `super()` checks in `method`, and cross-addon collision detection in `routes`.
+- **Prefer `--format text`** for compact reading. Default JSON output is single-line `--format json-compact` (omitting `null` fields and empty arrays; pass `--format json` for pretty JSON, and `--format sarif` for CI uploads on `verify`, `verify-refs`, `verify-views`, `check-compat`).
+- **Local-by-default inventory:** `owl`, `routes`, `automations`, and `config` default to local addons when `--root` contains local modules (pass `--all` to scan the full workspace; `routes` still checks collisions against external addons). Pass `--only-local` on `model`, `field`, `method`, `views`, `security`, and `actions`.
+- **Keep `model` compact:** pass `--summary` or `--section fields,methods,constraints,acls` when you do not need every member of a large base model.
 
 ## 3. Command Reference (18 Subcommands)
 
 | Command | Flags | Purpose / Exit code |
 |---|---|---|
 | `env` | — | Detect `odoo/release.py` series, edition, `addons_path`, Doodba remaps, `odools.toml`, and named discrepancies. |
-| `deps <module>` | — | Transitive `depends` (topological load order), reverse dependents, satisfied `auto_install` bridges, missing deps. |
-| `model <model>` | `--module <m> --limit <n> --include-tests --only-local` | `_name`/`_inherit`/`_inherits` chain, fields, methods, constraints, and ACL rows. |
+| `deps <module>` | `--with-universe` | Transitive `depends` (topological load order), reverse dependents, satisfied `auto_install` bridges, missing deps, `search_universe_count` (`--with-universe` adds paths/versions). |
+| `model <model>` | `--module <m> --limit <n> --include-tests --only-local --summary --section <s>` | `_name`/`_inherit`/`_inherits` chain, fields, methods, constraints, and ACL rows (`--section`: `fields,methods,constraints,acls`). |
 | `field <model.field>` | `--module <m> --only-local` | Field overrides, same-model & cross-model reactive decorators (`<rel>.<field>`), and XML/QWeb usages. |
 | `method <model.method>` | `--module <m> --only-local` | Topological override chain, signatures, decorators, `path:line`, and `super()` chain-break check. |
 | `views <model>` | `--module <m> --only-local` | Base views grouped by type with recursive inheritance trees and `<xpath>`. |
 | `security <model>` | `--module <m> --only-local` | ACLs (`ir.model.access.csv` + Odoo 20 `ir.access.csv`), `ir.rule` (global vs group), and field `groups=`. |
 | `actions <model>` | `--module <m> --only-local` | `menuitem` breadcrumbs to `act_window` / `report` / `server` / `client` actions. |
-| `owl` | `--module <m> --bundle <b> --symbol <s> --only-local` | `manifest['assets']` bundles, OWL `Component` + `template_path`, registries, `patch()`, client QWeb. |
-| `routes` | `--module <m> --path <p> --only-local` | `@http.route` inventory, flags (`public_auth`, `csrf_disabled`), and cross-addon collisions. |
-| `automations` | `--model <m> --module <m> --only-local` | `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards. |
-| `check-compat <module>` | `--target <series>` (default `20.0`) | Odoo 16–20 breaking-change audit + `migrations/` inventory. **Exits 1 on errors.** |
-| `config` | `--module <m> --key <k> --only-local` | `ir.config_parameter` XML (secrets redacted), `res.config.settings` fields, `get_param`/`set_param`. |
+| `owl` | `--module <m> --bundle <b> --symbol <s> --only-local --all` | `manifest['assets']` bundles, OWL `Component` + `template_path`, registries, `patch()`, client QWeb (local by default). |
+| `routes` | `--module <m> --path <p> --only-local --all` | `@http.route` inventory, flags (`public_auth`, `csrf_disabled`), and cross-addon collisions (local by default). |
+| `automations` | `--model <m> --module <m> --only-local --all` | `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards (local by default). |
+| `check-compat <module>` | `--target <series>` (default `20.0`) | Odoo 16–20 breaking-change audit + `migrations/` inventory (grouped in text/JSON; per-line in SARIF). **Exits 1 on errors.** |
+| `config` | `--module <m> --key <k> --only-local --all` | `ir.config_parameter` XML (secrets redacted), `res.config.settings` fields, `get_param`/`set_param` (local by default). |
 | `xml <mod.xmlid>` | `--module <m>` | View/QWeb template inheritance tree (`<record>`, `<template inherit_id>`, `<t t-call>`, `<xpath>`). **Exits 1 if not found.** |
 | `verify <module>` | `--target <series>` | CI gate running `verify-refs` + `verify-views` (+ optional `check-compat`). **Exits 1 on errors.** |
 | `verify-refs <module>` | — | 2-phase XML/CSV reference & undeclared-dep validator (incl. `groups=`/`t-groups=` with `!`/`-`). **Exits 1 on errors.** |

@@ -16,31 +16,42 @@ pub struct RouteInfo {
     pub line: usize,
     pub class_name: String,
     pub method_name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<String>,
     pub route_type: String,
     pub auth: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub csrf: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub readonly: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cors: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub security_flags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RouteCollision {
     pub route: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub handlers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RoutesReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub path_prefix: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
     pub routes_count: usize,
     pub collisions_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<RouteInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub collisions: Vec<RouteCollision>,
 }
 
@@ -368,7 +379,11 @@ pub fn inspect_routes(
 
 pub fn render_routes_text(r: &RoutesReport) -> String {
     let mut lines = Vec::new();
-    let local_note = if r.only_local { " [only-local]" } else { "" };
+    let local_note = if r.only_local {
+        " [only-local; pass --all for full workspace]"
+    } else {
+        ""
+    };
     lines.push(format!(
         "Routes{local_note} | scanned {} modules | {} route(s) | {} collision(s)",
         r.modules_scanned, r.routes_count, r.collisions_count

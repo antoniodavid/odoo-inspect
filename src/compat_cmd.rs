@@ -18,6 +18,17 @@ pub struct CompatFinding {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct GroupedCompatFinding {
+    pub rule: String,
+    pub severity: String,
+    pub min_series: String,
+    pub path: String,
+    pub file: String,
+    pub lines: Vec<usize>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct MigrationScriptInfo {
     pub version: String,
     pub stage: String,
@@ -32,8 +43,75 @@ pub struct CompatReport {
     pub ok: bool,
     pub errors_count: usize,
     pub warnings_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<CompatFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub migrations: Vec<MigrationScriptInfo>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CompatReportView {
+    pub module: String,
+    pub target_series: String,
+    pub ok: bool,
+    pub errors_count: usize,
+    pub warnings_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<GroupedCompatFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub migrations: Vec<MigrationScriptInfo>,
+}
+
+type CompatGroupKey = (bool, String, String, String, String, String);
+
+pub fn group_compat_findings(findings: &[CompatFinding]) -> Vec<GroupedCompatFinding> {
+    let mut grouped: std::collections::BTreeMap<CompatGroupKey, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for f in findings {
+        let key = (
+            f.severity != "error",
+            f.rule.clone(),
+            f.min_series.clone(),
+            f.path.clone(),
+            f.file.clone(),
+            f.message.clone(),
+        );
+        grouped.entry(key).or_default().push(f.line);
+    }
+    grouped
+        .into_iter()
+        .map(
+            |((not_error, rule, min_series, path, file, message), mut lines)| {
+                lines.sort_unstable();
+                lines.dedup();
+                GroupedCompatFinding {
+                    rule,
+                    severity: if not_error {
+                        "warning".to_string()
+                    } else {
+                        "error".to_string()
+                    },
+                    min_series,
+                    path,
+                    file,
+                    lines,
+                    message,
+                }
+            },
+        )
+        .collect()
+}
+
+pub fn to_view(r: &CompatReport) -> CompatReportView {
+    CompatReportView {
+        module: r.module.clone(),
+        target_series: r.target_series.clone(),
+        ok: r.ok,
+        errors_count: r.errors_count,
+        warnings_count: r.warnings_count,
+        findings: group_compat_findings(&r.findings),
+        migrations: r.migrations.clone(),
+    }
 }
 
 fn parse_series(raw: &str) -> Result<(u32, u32), String> {
@@ -504,14 +582,24 @@ pub fn render_compat_text(r: &CompatReport) -> String {
 
     if !r.findings.is_empty() {
         lines.push("\nFindings:".to_string());
-        for f in &r.findings {
+        for f in group_compat_findings(&r.findings) {
+            let line_list = f
+                .lines
+                .iter()
+                .map(|l| l.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let count_tag = if f.lines.len() > 1 {
+                format!(" [{}x]", f.lines.len())
+            } else {
+                String::new()
+            };
             lines.push(format!(
-                "  - [{}] {} (Odoo {}+) ({}:{}) — {}",
+                "  - [{}] {} (Odoo {}+) ({}:{line_list}){count_tag} — {}",
                 f.severity.to_ascii_uppercase(),
                 f.rule,
                 f.min_series,
                 f.path,
-                f.line,
                 f.message
             ));
         }

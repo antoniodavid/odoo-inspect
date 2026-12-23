@@ -21,7 +21,7 @@
           <path d="M8.5 9.5L11 12l-2.5 2.5M13 14.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span class="brand-name">odoo-inspect</span>
-        <span class="version-badge">v0.5.0</span>
+        <span class="version-badge">v0.6.0</span>
       </a>
 
       <nav class="site-nav" aria-label="Primary navigation">
@@ -247,7 +247,7 @@ odoo-inspect --version</code></pre>
       <div class="container">
         <div class="section-head">
           <h2>All 18 subcommands</h2>
-          <p>Run straight from inside any addon repo. Pass <code>--format text</code> for compact output or <code>--format json-compact</code> for structured agent parsing.</p>
+          <p>Run straight from inside any addon repo. Defaults to single-line <code>json-compact</code> (omitting <code>null</code>/empty fields) and local scope on inventory commands (<code>--all</code> scans everything).</p>
         </div>
 
         <div class="toolbar">
@@ -285,8 +285,8 @@ odoo-inspect --version</code></pre>
               <tr data-cat="workspace">
                 <th scope="row"><code>deps &lt;module&gt;</code></th>
                 <td>Workspace</td>
-                <td>Global only</td>
-                <td>Transitive <code>depends</code> in topological load order, active reverse dependents, satisfied <code>auto_install</code> bridges, and missing dependencies.</td>
+                <td><code>--with-universe</code></td>
+                <td>Transitive <code>depends</code> in topological load order, reverse dependents, satisfied <code>auto_install</code> bridges, and <code>search_universe_count</code> (<code>--with-universe</code> adds paths/versions).</td>
               </tr>
               <tr data-cat="workspace">
                 <th scope="row"><code>init-odools</code></th>
@@ -297,8 +297,8 @@ odoo-inspect --version</code></pre>
               <tr data-cat="orm">
                 <th scope="row"><code>model &lt;model&gt;</code></th>
                 <td>ORM &amp; views</td>
-                <td><code>--module</code>, <code>--limit</code>, <code>--include-tests</code>, <code>--only-local</code></td>
-                <td><code>_name</code> / <code>_inherit</code> / <code>_inherits</code> chain in load order, fields, methods, constraints, and ACL rows.</td>
+                <td><code>--module</code>, <code>--limit</code>, <code>--only-local</code>, <code>--summary</code>, <code>--section</code></td>
+                <td><code>_name</code> / <code>_inherit</code> / <code>_inherits</code> chain in load order, fields, methods, constraints, and ACL rows. Filter via <code>--summary</code> or <code>--section fields,methods,constraints,acls</code>.</td>
               </tr>
               <tr data-cat="orm">
                 <th scope="row"><code>field &lt;model.field&gt;</code></th>
@@ -339,26 +339,26 @@ odoo-inspect --version</code></pre>
               <tr data-cat="platform">
                 <th scope="row"><code>owl</code></th>
                 <td>Platform &amp; security</td>
-                <td><code>--module</code>, <code>--bundle</code>, <code>--symbol</code>, <code>--only-local</code></td>
-                <td>Asset bundles (<code>manifest['assets']</code>), OWL <code>Component</code> + <code>template_path</code>, registries, <code>patch()</code>, and client QWeb.</td>
+                <td><code>--module</code>, <code>--bundle</code>, <code>--symbol</code>, <code>--all</code></td>
+                <td>Asset bundles (<code>manifest['assets']</code>), OWL <code>Component</code> + <code>template_path</code>, registries, <code>patch()</code>, and client QWeb. Local by default.</td>
               </tr>
               <tr data-cat="platform">
                 <th scope="row"><code>routes</code></th>
                 <td>Platform &amp; security</td>
-                <td><code>--module</code>, <code>--path</code>, <code>--only-local</code></td>
-                <td><code>@http.route</code> inventory, security flags (<code>public_auth</code>, <code>csrf_disabled</code>), and cross-addon collision detection.</td>
+                <td><code>--module</code>, <code>--path</code>, <code>--all</code></td>
+                <td><code>@http.route</code> inventory, security flags (<code>public_auth</code>, <code>csrf_disabled</code>), and cross-addon collision detection. Local by default.</td>
               </tr>
               <tr data-cat="platform">
                 <th scope="row"><code>automations</code></th>
                 <td>Platform &amp; security</td>
-                <td><code>--model</code>, <code>--module</code>, <code>--only-local</code></td>
-                <td>Inventory <code>ir.cron</code>, <code>mail.template</code>, <code>base.automation</code>, and <code>TransientModel</code> wizards.</td>
+                <td><code>--model</code>, <code>--module</code>, <code>--all</code></td>
+                <td>Inventory <code>ir.cron</code>, <code>mail.template</code>, <code>base.automation</code>, and <code>TransientModel</code> wizards. Local by default.</td>
               </tr>
               <tr data-cat="platform">
                 <th scope="row"><code>config</code></th>
                 <td>Platform &amp; security</td>
-                <td><code>--module</code>, <code>--key</code>, <code>--only-local</code></td>
-                <td><code>ir.config_parameter</code> XML (secrets redacted), <code>res.config.settings</code> fields, and <code>get_param</code> / <code>set_param</code> calls.</td>
+                <td><code>--module</code>, <code>--key</code>, <code>--all</code></td>
+                <td><code>ir.config_parameter</code> XML (secrets redacted), <code>res.config.settings</code> fields, and <code>get_param</code> / <code>set_param</code> calls. Local by default.</td>
               </tr>
               <tr data-cat="verify">
                 <th scope="row"><code>verify &lt;module&gt;</code></th>
@@ -552,10 +552,10 @@ odoo-inspect --format text verify my_module --target 20.0</code></pre>
 
             <h3>Output formats</h3>
             <ul class="format-list">
+              <li><code>--format json-compact</code> <em>(default)</em> — single-line JSON omitting <code>null</code> fields and empty lists for lower LLM token usage.</li>
               <li><code>--format json</code> — pretty-printed JSON with canonical <code>path</code>, relative <code>file</code>, and <code>is_local</code>.</li>
-              <li><code>--format json-compact</code> — single-line JSON for lower LLM token usage.</li>
               <li><code>--format text</code> — concise summary with <code>path:line</code> and <code>[local]</code> markers.</li>
-              <li><code>--format sarif</code> — SARIF 2.1.0 for GitHub Code Scanning (<code>verify*</code> &amp; <code>check-compat</code>).</li>
+              <li><code>--format sarif</code> — SARIF 2.1.0 for GitHub Code Scanning (<code>verify*</code> &amp; <code>check-compat</code>; per-line results).</li>
             </ul>
           </div>
 

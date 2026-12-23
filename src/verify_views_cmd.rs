@@ -27,8 +27,11 @@ pub struct VerifyViewsReport {
     pub fields_checked: usize,
     pub xpaths_checked: usize,
     pub xpaths_skipped_complex: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_fields: Vec<ViewFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_xpath_targets: Vec<ViewFinding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 

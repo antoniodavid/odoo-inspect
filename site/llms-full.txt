@@ -1,4 +1,4 @@
-# odoo-inspect — Full Reference (v0.5.0)
+# odoo-inspect — Full Reference (v0.6.0)
 
 Fast, **100% static**, read-only Rust CLI for deterministic inspection of **Odoo 16–20** codebases.
 Zero PostgreSQL, zero daemon, zero upfront MCP schema overhead. Powered by `tree-sitter-python` and `roxmltree`.
@@ -52,16 +52,16 @@ Applies before any subcommand:
 | `--config <path>` | auto | Explicit `odoo.conf` path |
 | `--addons-path <path>` | auto | Explicit `addons_path` entry (repeatable) |
 | `--odoo-src <path>` | auto | Explicit Odoo core source directory (containing `odoo/release.py`) |
-| `--format <fmt>` | `json` | Output format: `json`, `json-compact`, `text`, `sarif` |
-| `--version` / `-V` | — | Print version (`odoo-inspect 0.5.0`) |
+| `--format <fmt>` | `json-compact` | Output format: `json-compact` (default), `json` (pretty), `text`, `sarif` |
+| `--version` / `-V` | — | Print version (`odoo-inspect 0.6.0`) |
 | `--help` / `-h` | — | Print help |
 
 ## Output Formats
 
-- `json` *(default)*: Pretty-printed JSON with canonical symlink-resolved `path`, backward-compatible relative `file`, and `is_local`.
-- `json-compact`: Single-line JSON (~25–35% fewer tokens for LLM agents).
+- `json-compact` *(default)*: Single-line JSON omitting `null` fields and empty arrays/maps (~28–40% fewer tokens on large models and verify reports).
+- `json`: Pretty-printed JSON with canonical symlink-resolved `path`, backward-compatible relative `file`, and `is_local`.
 - `text`: Concise human/agent-readable summary with `path:line` and `[local]` tags.
-- `sarif`: SARIF 2.1.0 for GitHub Code Scanning. Supported on `verify`, `verify-refs`, `verify-views`, and `check-compat`.
+- `sarif`: SARIF 2.1.0 for GitHub Code Scanning. Supported on `verify`, `verify-refs`, `verify-views`, and `check-compat` (keeps per-line results).
 
 ## Workspace Resolution Cascade
 
@@ -79,12 +79,12 @@ Detect `odoo/release.py` series, local manifest versions, git branch, edition (`
 - Flags: global only. Exit code: `0`.
 
 ### `deps <module>`
-Transitive `depends` in topological load order, active reverse dependents, satisfied `auto_install` bridges, missing deps, and search-universe paths (`is_local`).
-- Args: `<module>` technical name. Exit code: `0`.
+Transitive `depends` in topological load order, active reverse dependents, satisfied `auto_install` bridges, missing deps, and `search_universe_count`. `installable: False` modules are excluded from the active graph.
+- Args: `<module>` technical name. Flags: `--with-universe` (include full `search_universe` array with paths/versions). Exit code: `0`.
 
 ### `model <model>`
 `_name` / `_inherit` / `_inherits` chain ordered by module load order, fields, methods/decorators, constraints (`_sql_constraints` & `models.Constraint`), and ACL rows.
-- Flags: `--module <mod>`, `--limit <n>` (default `50`), `--include-tests`, `--only-local`. Exit code: `0`.
+- Flags: `--module <mod>`, `--limit <n>` (default `50`), `--include-tests`, `--only-local`, `--summary`, `--section fields,methods,constraints,acls`. Exit code: `0`.
 
 ### `field <model.field>`
 Field overrides in load order, same-model and cross-model reactive methods (`@api.depends`/`constrains`/`onchange`, e.g. `move_line_ids.owner_id`), and XML/QWeb view usages.
@@ -107,25 +107,25 @@ UI entrypoint bridge: `menuitem` breadcrumbs to `ir.actions.act_window`, `ir.act
 - Flags: `--module <mod>`, `--only-local`. Exit code: `0`.
 
 ### `owl`
-Asset bundles (`manifest['assets']` directives), OWL `Component` + `template_path`, `registry.category(...).add(...)`, `patch(...)`, and client QWeb (`t-name`/`t-inherit`).
-- Flags: `--module <mod>`, `--bundle <name>`, `--symbol <substr>`, `--only-local`. Exit code: `0`.
+Asset bundles (`manifest['assets']` directives), OWL `Component` + `template_path`, `registry.category(...).add(...)`, `patch(...)`, and client QWeb (`t-name`/`t-inherit`). Defaults to local addons when `--root` has local modules.
+- Flags: `--module <mod>`, `--bundle <name>`, `--symbol <substr>`, `--only-local`, `--all`. Exit code: `0`.
 
 ### `routes`
-HTTP/JSON-RPC controller inventory (`@http.route` paths, `type`, `auth`, `methods`, `csrf`, `readonly`), security flags (`public_auth`, `csrf_disabled`), and cross-addon route collisions (collisions preserved under `--only-local`).
-- Flags: `--module <mod>`, `--path <prefix-or-substr>`, `--only-local`. Exit code: `0`.
+HTTP/JSON-RPC controller inventory (`@http.route` paths, `type`, `auth`, `methods`, `csrf`, `readonly`), security flags (`public_auth`, `csrf_disabled`), and cross-addon route collisions (collisions preserved under local scope). Defaults to local addons when `--root` has local modules.
+- Flags: `--module <mod>`, `--path <prefix-or-substr>`, `--only-local`, `--all`. Exit code: `0`.
 
 ### `automations`
-Inventory `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards (with related models).
-- Flags: `--model <name>`, `--module <mod>`, `--only-local`. Exit code: `0`.
+Inventory `ir.cron`, `mail.template`, `base.automation`, and `TransientModel` wizards (with related models). Defaults to local addons when `--root` has local modules.
+- Flags: `--model <name>`, `--module <mod>`, `--only-local`, `--all`. Exit code: `0`.
 
 ### `check-compat <module>`
-Deterministic Odoo 16–20 breaking-change audit + `migrations/` script inventory.
+Deterministic Odoo 16–20 breaking-change audit + `migrations/` script inventory. Groups repeated findings in text/JSON (`lines: [...]`); keeps per-line findings in SARIF.
 - Flags: `--target <series>` (default `20.0`).
 - Supports `--format sarif`. Exit code: `0` if clean, `1` on breaking errors.
 
 ### `config`
-Inventory `ir.config_parameter` XML (secrets redacted), `res.config.settings` `config_parameter="..."` fields, and `get_param`/`set_param` calls.
-- Flags: `--module <mod>`, `--key <substr>`, `--only-local`. Exit code: `0`.
+Inventory `ir.config_parameter` XML (secrets redacted), `res.config.settings` `config_parameter="..."` fields, and `get_param`/`set_param` calls. Defaults to local addons when `--root` has local modules.
+- Flags: `--module <mod>`, `--key <substr>`, `--only-local`, `--all`. Exit code: `0`.
 
 ### `xml <mod.xmlid>`
 Full view/QWeb template inheritance tree (`<record>`, `<template inherit_id>`, `<t t-call>`, `<xpath>`).

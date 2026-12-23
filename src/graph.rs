@@ -18,6 +18,7 @@ pub struct ModuleInfo {
 pub struct ModuleGraph {
     pub root: PathBuf,
     pub modules: BTreeMap<String, ModuleInfo>,
+    pub non_installable_modules: Vec<String>,
     pub load_order: Vec<String>,
     pub order_index: BTreeMap<String, usize>,
     pub parse_errors: Vec<String>,
@@ -26,6 +27,7 @@ pub struct ModuleGraph {
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleEntry {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     pub path: PathBuf,
     pub is_local: bool,
@@ -34,16 +36,24 @@ pub struct ModuleEntry {
 #[derive(Debug, Clone, Serialize)]
 pub struct DepsReport {
     pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     pub path: PathBuf,
     pub total_active_modules: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub direct_depends: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub transitive_depends: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_depends: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub auto_install_bridges: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reverse_depends_direct: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reverse_depends_transitive: Vec<String>,
     pub search_universe_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub search_universe: Vec<ModuleEntry>,
 }
 
@@ -88,10 +98,15 @@ impl ModuleGraph {
             .collect();
 
         let mut modules = BTreeMap::new();
+        let mut non_installable_modules = Vec::new();
         let mut parse_errors = Vec::new();
         for (name, path, res) in parsed {
             match res {
                 Ok(manifest) => {
+                    if !manifest.installable {
+                        non_installable_modules.push(name);
+                        continue;
+                    }
                     let is_local = path.starts_with(&ws.root);
                     modules.insert(
                         name.clone(),
@@ -106,6 +121,7 @@ impl ModuleGraph {
                 Err(e) => parse_errors.push(format!("{name}: {e}")),
             }
         }
+        non_installable_modules.sort();
 
         let load_order = topological_sort(&modules, modules.keys().cloned().collect());
         let order_index = load_order
@@ -117,10 +133,15 @@ impl ModuleGraph {
         ModuleGraph {
             root: ws.root.clone(),
             modules,
+            non_installable_modules,
             load_order,
             order_index,
             parse_errors,
         }
+    }
+
+    pub fn has_local_modules(&self) -> bool {
+        self.modules.values().any(|m| m.is_local)
     }
 
     pub fn is_local_module(&self, module: &str) -> bool {

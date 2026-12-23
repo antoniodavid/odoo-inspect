@@ -34,17 +34,17 @@
 Run directly inside the addon repository (auto-detects `odoo.conf` with Doodba `/opt/odoo/` remaps, `odools.toml`, `addons.yaml`, and `odoo/release.py`):
 
 - `odoo-inspect --format text env` — version, edition, Doodba remaps, manifest/branch discrepancies
-- `odoo-inspect --format text deps <module>` — topological `depends`, reverse dependents, `auto_install` bridges
-- `odoo-inspect --format text model <model> --only-local` — `_inherit` chain, fields, methods, constraints, ACLs
+- `odoo-inspect --format text deps <module>` — topological `depends`, reverse dependents, `auto_install` bridges (`--with-universe` adds paths/versions)
+- `odoo-inspect --format text model <model> --only-local [--summary | --section fields,methods,constraints,acls]` — `_inherit` chain, fields, methods, constraints, ACLs
 - `odoo-inspect --format text field <model.field> --only-local` — overrides, same-model/cross-model reactives, view usages
 - `odoo-inspect --format text method <model.method> --only-local` — override chain and `super()` break detection
 - `odoo-inspect --format text views <model> --only-local` — view trees by type (keeps parent chains)
 - `odoo-inspect --format text security <model> --only-local` — ACLs (v16–v20 `ir.access.csv`), `ir.rule`, field `groups=`
 - `odoo-inspect --format text actions <model> --only-local` — `menuitem` breadcrumbs to actions/reports
-- `odoo-inspect --format text owl --only-local` — asset bundles, OWL components + templates, registries, patches
-- `odoo-inspect --format text routes --only-local` — `@http.route` inventory, security flags, collisions
-- `odoo-inspect --format text automations --only-local` — `ir.cron`, `mail.template`, `base.automation`, wizards
-- `odoo-inspect --format text config --only-local` — `ir.config_parameter`, settings fields, `get_param`/`set_param`
+- `odoo-inspect --format text owl [--all]` — local by default; asset bundles, OWL components + templates, registries, patches
+- `odoo-inspect --format text routes [--all]` — local by default (preserves external collisions); `@http.route` inventory, security flags
+- `odoo-inspect --format text automations [--all]` — local by default; `ir.cron`, `mail.template`, `base.automation`, wizards
+- `odoo-inspect --format text config [--all]` — local by default; `ir.config_parameter`, settings fields, `get_param`/`set_param`
 - `odoo-inspect --format text xml <mod.xmlid>` — full view/QWeb inheritance tree
 - `odoo-inspect --format text check-compat <module> --target 20.0` — breaking-change audit (`exit 1` on errors)
 - `odoo-inspect --format text verify <module> [--target 20.0]` — combined `verify-refs` + `verify-views` (+ `check-compat`) gate

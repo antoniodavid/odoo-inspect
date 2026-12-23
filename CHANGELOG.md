@@ -2,6 +2,16 @@
 
 All notable changes to `odoo-inspect` are documented here.
 
+## [0.6.0] - 2026-12-23
+
+- Changed default CLI output format to single-line `--format json-compact` (matching `docs/spec.md`); keep `--format json` for pretty-printed JSON.
+- Omitted `null` fields and empty arrays/maps from JSON outputs (`skip_serializing_if`) across all report structs, cutting `model` and `verify-*` payloads by ~28–40%.
+- Omitted redundant `search_universe` from `deps` CLI output by default (preserving `search_universe_count`); pass `--with-universe` to include it.
+- Defaulted `owl`, `routes`, `automations`, and `config` to local scope when `--root` contains local addons (with a fast local-only scan for `owl`/`automations`/`config`, while `routes` keeps external collision detection); pass `--all` for the full workspace.
+- Added `--summary` and `--section fields,methods,constraints,acls` filters to `model` (reporting omitted member counts).
+- Grouped repeated `check-compat` / `verify` findings by `(severity, rule, min_series, path, file, message)` with `lines: [...]` in JSON and `[Nx]` in text, while keeping per-line results in `--format sarif` for GitHub Code Scanning.
+- Filtered `installable: False` modules out of the active `ModuleGraph` (tracked in `non_installable_modules`).
+
 ## [0.5.0] - 2026-12-23
 
 - Added `verify <module> [--target <series>]` meta-command running `verify-refs`, `verify-views`, and optional `check-compat` in one CI gate (`exit 1` on errors).

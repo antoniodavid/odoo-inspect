@@ -17,18 +17,23 @@ pub struct ConfigParamOccurrence {
     pub path: String,
     pub file: String,
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ConfigReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub key_filter: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
     pub unique_keys_count: usize,
     pub occurrences_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub keys: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub occurrences: Vec<ConfigParamOccurrence>,
 }
 
@@ -337,6 +342,13 @@ pub fn inspect_config(
             .into_iter()
             .map(|m| m.name)
             .collect()
+    } else if query.only_local {
+        graph
+            .load_order
+            .iter()
+            .filter(|m| graph.is_local_module(m))
+            .cloned()
+            .collect()
     } else {
         graph.load_order.clone()
     };
@@ -374,7 +386,11 @@ pub fn inspect_config(
 
 pub fn render_config_text(r: &ConfigReport) -> String {
     let mut lines = Vec::new();
-    let local_note = if r.only_local { " [only-local]" } else { "" };
+    let local_note = if r.only_local {
+        " [only-local; pass --all for full workspace]"
+    } else {
+        ""
+    };
     lines.push(format!(
         "Config parameters (ir.config_parameter){local_note} | scanned {} modules | {} unique key(s) | {} occurrence(s)",
         r.modules_scanned, r.unique_keys_count, r.occurrences_count

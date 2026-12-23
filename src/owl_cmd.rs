@@ -13,6 +13,7 @@ pub struct AssetBundleEntry {
     pub is_local: bool,
     pub bundle: String,
     pub directive: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub spec: String,
     pub manifest_path: String,
@@ -24,7 +25,9 @@ pub struct OwlComponentInfo {
     pub is_local: bool,
     pub name: String,
     pub extends: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub template_path: Option<String>,
     pub path: String,
     pub file: String,
@@ -56,8 +59,11 @@ pub struct JsPatchInfo {
 pub struct ClientTemplateInfo {
     pub module: String,
     pub is_local: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub t_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub t_inherit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub t_inherit_mode: Option<String>,
     pub path: String,
     pub file: String,
@@ -66,15 +72,23 @@ pub struct ClientTemplateInfo {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct OwlReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_module: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bundle_filter: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub symbol_filter: Option<String>,
     pub only_local: bool,
     pub modules_scanned: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub asset_entries: Vec<AssetBundleEntry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<OwlComponentInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub registries: Vec<RegistryEntryInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub patches: Vec<JsPatchInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<ClientTemplateInfo>,
 }
 
@@ -403,6 +417,13 @@ pub fn inspect_owl(graph: &ModuleGraph, query: &OwlQuery<'_>) -> Result<OwlRepor
             .into_iter()
             .map(|m| m.name)
             .collect()
+    } else if query.only_local {
+        graph
+            .load_order
+            .iter()
+            .filter(|m| graph.is_local_module(m))
+            .cloned()
+            .collect()
     } else {
         graph.load_order.clone()
     };
@@ -495,7 +516,11 @@ pub fn inspect_owl(graph: &ModuleGraph, query: &OwlQuery<'_>) -> Result<OwlRepor
 
 pub fn render_owl_text(r: &OwlReport) -> String {
     let mut lines = Vec::new();
-    let local_note = if r.only_local { " [only-local]" } else { "" };
+    let local_note = if r.only_local {
+        " [only-local; pass --all for full workspace]"
+    } else {
+        ""
+    };
     lines.push(format!(
         "OWL / Assets{local_note} | scanned {} modules | {} assets | {} components | {} registries | {} patches | {} templates",
         r.modules_scanned,
