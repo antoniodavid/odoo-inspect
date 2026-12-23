@@ -1,4 +1,5 @@
 use crate::actions_cmd::{inspect_actions, render_actions_text};
+use crate::automations_cmd::{inspect_automations, render_automations_text, AutomationsQuery};
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
@@ -175,6 +176,18 @@ pub enum Commands {
         #[arg(long)]
         path: Option<String>,
         /// Show only local routes (while preserving collision detection against external modules)
+        #[arg(long)]
+        only_local: bool,
+    },
+    /// Inventory ir.cron, mail.template, base.automation, and TransientModel wizards
+    Automations {
+        /// Filter entries associated with this model
+        #[arg(long)]
+        model: Option<String>,
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+        /// Show only entries belonging to modules under --root
         #[arg(long)]
         only_local: bool,
     },
@@ -361,6 +374,26 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_routes_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Automations {
+            model,
+            module,
+            only_local,
+        } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_automations(
+                &graph,
+                &AutomationsQuery {
+                    model: model.as_deref(),
+                    scope_module: module.as_deref(),
+                    only_local,
+                },
+            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_automations_text(&report)),
             }
             Ok(0)
         }
