@@ -18,6 +18,13 @@ impl Default for AutoInstall {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AssetSpec {
+    pub directive: String,
+    pub target: Option<String>,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Manifest {
     pub name: Option<String>,
     pub version: Option<String>,
@@ -28,6 +35,7 @@ pub struct Manifest {
     pub data: Vec<String>,
     pub demo: Vec<String>,
     pub security_files: Vec<String>,
+    pub assets: BTreeMap<String, Vec<AssetSpec>>,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +95,7 @@ pub fn parse_manifest_str(source: &str) -> Result<Manifest, String> {
         })
         .cloned()
         .collect();
+    let assets = parse_assets_map(&map);
 
     Ok(Manifest {
         name,
@@ -98,7 +107,49 @@ pub fn parse_manifest_str(source: &str) -> Result<Manifest, String> {
         data,
         demo,
         security_files,
+        assets,
     })
+}
+
+fn parse_assets_map(map: &BTreeMap<String, PyValue>) -> BTreeMap<String, Vec<AssetSpec>> {
+    let mut assets = BTreeMap::new();
+    let Some(PyValue::Dict(dict)) = map.get("assets") else {
+        return assets;
+    };
+    for (bundle, val) in dict {
+        let PyValue::List(items) = val else {
+            continue;
+        };
+        let mut specs = Vec::new();
+        for item in items {
+            match item {
+                PyValue::Str(p) => specs.push(AssetSpec {
+                    directive: "append".to_string(),
+                    target: None,
+                    path: p.clone(),
+                }),
+                PyValue::List(parts) => {
+                    let strs = extract_strings(parts);
+                    if strs.len() == 2 {
+                        specs.push(AssetSpec {
+                            directive: strs[0].clone(),
+                            target: None,
+                            path: strs[1].clone(),
+                        });
+                    } else if strs.len() >= 3 {
+                        specs.push(AssetSpec {
+                            directive: strs[0].clone(),
+                            target: Some(strs[1].clone()),
+                            path: strs[2].clone(),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        assets.insert(bundle.clone(), specs);
+    }
+    assets
 }
 
 fn find_top_level_dict(root: Node<'_>) -> Option<Node<'_>> {

@@ -2,6 +2,7 @@ use crate::actions_cmd::{inspect_actions, render_actions_text};
 use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
+use crate::owl_cmd::{inspect_owl, render_owl_text, OwlQuery};
 use crate::security_cmd::{inspect_security, render_security_text};
 use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
 use crate::verify_views_cmd::{render_verify_views_text, verify_views};
@@ -149,6 +150,21 @@ pub enum Commands {
         #[arg(long)]
         only_local: bool,
     },
+    /// Inspect asset bundles, OWL components, registry entries, patches, and client QWeb templates
+    Owl {
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+        /// Filter asset entries by bundle name (e.g. web.assets_backend)
+        #[arg(long)]
+        bundle: Option<String>,
+        /// Filter components, registries, patches, and templates by substring
+        #[arg(long)]
+        symbol: Option<String>,
+        /// Show only entries belonging to modules under --root
+        #[arg(long)]
+        only_local: bool,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<i32, String> {
@@ -290,6 +306,28 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_actions_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Owl {
+            module,
+            bundle,
+            symbol,
+            only_local,
+        } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_owl(
+                &graph,
+                &OwlQuery {
+                    scope_module: module.as_deref(),
+                    bundle: bundle.as_deref(),
+                    symbol: symbol.as_deref(),
+                    only_local,
+                },
+            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_owl_text(&report)),
             }
             Ok(0)
         }
