@@ -3,6 +3,7 @@ use crate::env_cmd::{build_env_report, render_env_text};
 use crate::graph::{render_deps_text, ModuleGraph};
 use crate::model_cmd::{inspect_model, render_model_text, ModelQuery};
 use crate::owl_cmd::{inspect_owl, render_owl_text, OwlQuery};
+use crate::routes_cmd::{inspect_routes, render_routes_text, RoutesQuery};
 use crate::security_cmd::{inspect_security, render_security_text};
 use crate::symbol_cmd::{inspect_field, inspect_method, render_field_text, render_method_text};
 use crate::verify_views_cmd::{render_verify_views_text, verify_views};
@@ -162,6 +163,18 @@ pub enum Commands {
         #[arg(long)]
         symbol: Option<String>,
         /// Show only entries belonging to modules under --root
+        #[arg(long)]
+        only_local: bool,
+    },
+    /// Inventory HTTP/JSON-RPC controller routes, security flags, and route overrides/collisions
+    Routes {
+        /// Limit scan to the search universe of this module
+        #[arg(long)]
+        module: Option<String>,
+        /// Filter routes by URL path prefix or substring
+        #[arg(long)]
+        path: Option<String>,
+        /// Show only local routes (while preserving collision detection against external modules)
         #[arg(long)]
         only_local: bool,
     },
@@ -328,6 +341,26 @@ pub fn run(cli: Cli) -> Result<i32, String> {
             match cli.format {
                 OutputFormat::Json => print_json(&report)?,
                 OutputFormat::Text => println!("{}", render_owl_text(&report)),
+            }
+            Ok(0)
+        }
+        Commands::Routes {
+            module,
+            path,
+            only_local,
+        } => {
+            let graph = ModuleGraph::build(&ws);
+            let report = inspect_routes(
+                &graph,
+                &RoutesQuery {
+                    scope_module: module.as_deref(),
+                    path_prefix: path.as_deref(),
+                    only_local,
+                },
+            )?;
+            match cli.format {
+                OutputFormat::Json => print_json(&report)?,
+                OutputFormat::Text => println!("{}", render_routes_text(&report)),
             }
             Ok(0)
         }

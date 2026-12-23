@@ -5,6 +5,7 @@ pub mod graph;
 pub mod manifest;
 pub mod model_cmd;
 pub mod owl_cmd;
+pub mod routes_cmd;
 pub mod security_cmd;
 pub mod symbol_cmd;
 pub mod verify_views_cmd;

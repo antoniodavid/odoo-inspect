@@ -17,7 +17,7 @@ Fast, **100% static**, read-only Rust CLI that answers deterministic structural 
 3. Doodba layout: `<doodba_root>/odoo/auto/addons` and/or `<doodba_root>/odoo/custom/src/addons.yaml` (commented entries ignored) plus core `<doodba_root>/odoo/custom/src/odoo/{addons,odoo/addons}`.
 4. Generic fallback: `--root` and its immediate subdirectories containing `__manifest__.py` (emitting a warning if no core `odoo/release.py` is located).
 
-## Subcommands (v0.2.2 — 9 Commands)
+## Subcommands (v0.3.0 — 13 Commands)
 
 All report items include canonical resolved `path` (following Doodba `auto/addons` symlinks), backward-compatible relative `file`, and `is_local` relative to `--root`. `model`, `field`, `method`, `views`, and `security` support `--only-local`.
 
@@ -50,3 +50,9 @@ All report items include canonical resolved `path` (following Doodba `auto/addon
 - [x] Slice 10 — 2-phase `verify-refs` optimization, release `0.2.0` & ODF v2 sync
 - [x] Slice 11 — `v0.2.1`: `--only-local` filtering, `is_local` tagging, canonical symlink-resolved `path`, and named `env` discrepancies
 - [x] Slice 12 — `v0.2.2`: XML view/QWeb `groups=` validation in `verify-refs` and cross-model reactive decorators in `field`
+
+### v0.3
+- [x] Slice 13 — `actions <model>` (menus with breadcrumbs, `act_window`/`report`/`server`/`client` actions)
+- [x] Slice 14 — `verify-views <module>` (static field & simple xpath validation with cross-model ancestor chains)
+- [x] Slice 15 — `owl` (`manifest['assets']`, OWL components, registries, `patch()`, client QWeb templates)
+- [x] Slice 16 — `routes` (`@http.route` inventory, security flags, route collision detection) & release `0.3.0`
