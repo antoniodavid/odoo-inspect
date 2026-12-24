@@ -44,7 +44,7 @@ Docs & machine-readable guides: [Documentation Site](https://antoniodavid.github
 cargo install --git https://github.com/antoniodavid/odoo-inspect
 ```
 
-## Subcommands (v0.6.0 — 18 Commands)
+## Subcommands (v0.6.1 — 18 Commands)
 
 | Subcommand | Purpose |
 |---|---|
@@ -73,6 +73,7 @@ cargo install --git https://github.com/antoniodavid/odoo-inspect
 - `--format json` — pretty-printed JSON with canonical resolved `path`, backward-compatible relative `file`, and `is_local`.
 - `--format text` — concise human/agent-readable summary with `path:line` and `[local]` tags.
 - `--format sarif` — **SARIF 2.1.0** for GitHub Code Scanning (`verify`, `verify-refs`, `verify-views`, `check-compat`; emits one result per line).
+- `-j` / `--jobs <N>` — cap worker threads (default `min(cores, 4)`, overrides `ODOO_INSPECT_JOBS` / `RAYON_NUM_THREADS`). Set `ODOO_INSPECT_CACHE_DIR=off` to disable the fail-open disk manifest cache.
 
 ## Workspace Resolution Cascade
 

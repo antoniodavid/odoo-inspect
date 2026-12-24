@@ -4,7 +4,7 @@ description: "Use when inspecting, auditing, or verifying an Odoo 16-20 codebase
 license: MIT
 metadata:
   author: antoniodavid
-  version: "0.6.0"
+  version: "0.6.1"
 ---
 
 # `odoo-inspect`

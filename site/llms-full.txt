@@ -1,4 +1,4 @@
-# odoo-inspect — Full Reference (v0.6.0)
+# odoo-inspect — Full Reference (v0.6.1)
 
 Fast, **100% static**, read-only Rust CLI for deterministic inspection of **Odoo 16–20** codebases.
 Zero PostgreSQL, zero daemon, zero upfront MCP schema overhead. Powered by `tree-sitter-python` and `roxmltree`.
@@ -53,8 +53,11 @@ Applies before any subcommand:
 | `--addons-path <path>` | auto | Explicit `addons_path` entry (repeatable) |
 | `--odoo-src <path>` | auto | Explicit Odoo core source directory (containing `odoo/release.py`) |
 | `--format <fmt>` | `json-compact` | Output format: `json-compact` (default), `json` (pretty), `text`, `sarif` |
-| `--version` / `-V` | — | Print version (`odoo-inspect 0.6.0`) |
+| `--jobs <N>` / `-j` | `min(cores, 4)` | Cap worker threads (overrides `ODOO_INSPECT_JOBS` / `RAYON_NUM_THREADS`) |
+| `--version` / `-V` | — | Print version (`odoo-inspect 0.6.1`) |
 | `--help` / `-h` | — | Print help |
+
+Environment variables: `ODOO_INSPECT_JOBS` (worker thread cap), `RAYON_NUM_THREADS` (fallback thread cap), `ODOO_INSPECT_CACHE_DIR` (manifest disk cache directory; set to `off` to disable).
 
 ## Output Formats
 

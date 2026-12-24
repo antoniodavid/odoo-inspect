@@ -19,7 +19,8 @@ fn cli_reports_version_and_handles_invalid_usage() {
     let ver = bin().arg("--version").output().unwrap();
     assert_eq!(ver.status.code(), Some(0));
     let out = String::from_utf8_lossy(&ver.stdout);
-    assert!(out.contains("odoo-inspect 0.6.0"), "got: {out}");
+    let expected = format!("odoo-inspect {}", env!("CARGO_PKG_VERSION"));
+    assert!(out.contains(&expected), "got: {out}");
 
     let bad_cmd = bin().arg("no-such-command").output().unwrap();
     assert_eq!(bad_cmd.status.code(), Some(2));
