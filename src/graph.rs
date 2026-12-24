@@ -1,4 +1,7 @@
 use crate::manifest::{parse_manifest, AutoInstall, Manifest};
+use crate::manifest_cache::{
+    load_manifest_cache, resolve_cache_path, save_manifest_cache, CachedManifest, FileStamp,
+};
 use crate::workspace::ResolvedWorkspace;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -89,13 +92,65 @@ impl ModuleGraph {
             }
         }
 
-        let parsed: Vec<(String, PathBuf, Result<Manifest, String>)> = discovered
+        let cache_path = resolve_cache_path();
+        let mut cache = cache_path
+            .as_deref()
+            .map(load_manifest_cache)
+            .unwrap_or_default();
+        let mut parsed: Vec<(String, PathBuf, Result<Manifest, String>)> =
+            Vec::with_capacity(discovered.len());
+        let mut misses: Vec<(String, PathBuf, Option<FileStamp>)> = Vec::new();
+
+        for (name, path) in discovered {
+            let manifest_path = path.join("__manifest__.py");
+            let stamp = if cache_path.is_some() {
+                FileStamp::from_path(&manifest_path)
+            } else {
+                None
+            };
+            if let Some(st) = stamp {
+                let key = manifest_path.to_string_lossy();
+                if let Some(cached) = cache.get(key.as_ref()) {
+                    if st.matches(cached) {
+                        parsed.push((name, path, Ok(cached.manifest.clone())));
+                        continue;
+                    }
+                }
+            }
+            misses.push((name, path, stamp));
+        }
+
+        type ParsedMiss = (String, PathBuf, Option<FileStamp>, Result<Manifest, String>);
+        let miss_parsed: Vec<ParsedMiss> = misses
             .into_par_iter()
-            .map(|(name, path)| {
+            .map(|(name, path, stamp)| {
                 let res = parse_manifest(&path.join("__manifest__.py"));
-                (name, path, res)
+                (name, path, stamp, res)
             })
             .collect();
+
+        let mut cache_dirty = false;
+        for (name, path, stamp, res) in miss_parsed {
+            if let (Some(st), Ok(ref manifest)) = (stamp, &res) {
+                let key = path.join("__manifest__.py").to_string_lossy().into_owned();
+                cache.insert(
+                    key,
+                    CachedManifest {
+                        mtime_secs: st.mtime_secs,
+                        mtime_nanos: st.mtime_nanos,
+                        len: st.len,
+                        manifest: manifest.clone(),
+                    },
+                );
+                cache_dirty = true;
+            }
+            parsed.push((name, path, res));
+        }
+        if cache_dirty {
+            if let Some(cp) = cache_path.as_deref() {
+                save_manifest_cache(cp, &cache);
+            }
+        }
 
         let mut modules = BTreeMap::new();
         let mut non_installable_modules = Vec::new();

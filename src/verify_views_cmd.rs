@@ -486,6 +486,14 @@ fn walk_arch_node(node: Node<'_, '_>, current_model: &str, ctx: &mut CheckCtx<'_
 }
 
 pub fn verify_views(graph: &ModuleGraph, module_name: &str) -> Result<VerifyViewsReport, String> {
+    verify_views_with_schemas(graph, module_name, None)
+}
+
+pub fn verify_views_with_schemas(
+    graph: &ModuleGraph,
+    module_name: &str,
+    precomputed_schemas: Option<&BTreeMap<String, ModelSchema>>,
+) -> Result<VerifyViewsReport, String> {
     let info = graph
         .modules
         .get(module_name)
@@ -496,7 +504,14 @@ pub fn verify_views(graph: &ModuleGraph, module_name: &str) -> Result<VerifyView
         .into_iter()
         .collect();
 
-    let schemas = collect_model_schemas(graph, &deps_closure);
+    let owned_schemas;
+    let schemas = match precomputed_schemas {
+        Some(s) => s,
+        None => {
+            owned_schemas = collect_model_schemas(graph, &deps_closure);
+            &owned_schemas
+        }
+    };
 
     let all_views: Vec<ScannedView> = deps_closure
         .par_iter()
@@ -631,7 +646,7 @@ pub fn verify_views(graph: &ModuleGraph, module_name: &str) -> Result<VerifyView
                 path: &canon_path,
                 file: rel,
                 doc: &doc,
-                schemas: &schemas,
+                schemas,
                 field_cache: &mut field_cache,
                 other_nodes: &other_nodes,
                 fields_checked: &mut fields_checked,

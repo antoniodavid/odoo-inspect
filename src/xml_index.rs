@@ -787,6 +787,14 @@ fn build_descendant_tree(
 }
 
 pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsReport, String> {
+    verify_refs_with_models(graph, module_name, None)
+}
+
+pub fn verify_refs_with_models(
+    graph: &ModuleGraph,
+    module_name: &str,
+    precomputed_models: Option<&BTreeSet<String>>,
+) -> Result<VerifyRefsReport, String> {
     let info = graph
         .modules
         .get(module_name)
@@ -804,7 +812,10 @@ pub fn verify_refs(graph: &ModuleGraph, module_name: &str) -> Result<VerifyRefsR
 
     // Phase 1 (fast path): index only transitive dependency closure (including self and base).
     let mut xmlid_owners = index_xmlids_for_modules(graph, &phase1_modules);
-    let mut known_models = collect_all_model_names(graph, &phase1_modules);
+    let mut known_models = match precomputed_models {
+        Some(models) => models.clone(),
+        None => collect_all_model_names(graph, &phase1_modules),
+    };
     let mut models_by_xml_suffix: BTreeSet<String> = known_models
         .iter()
         .map(|m| format!("model_{}", m.replace('.', "_")))

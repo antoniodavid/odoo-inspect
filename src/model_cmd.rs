@@ -1,12 +1,12 @@
 use crate::graph::ModuleGraph;
+use crate::py_parser::{parse_python, walk_files_fast};
 use clap::ValueEnum;
-use ignore::WalkBuilder;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub enum ModelSection {
@@ -272,6 +272,9 @@ pub fn collect_all_model_names(graph: &ModuleGraph, module_names: &[String]) -> 
             let mut found = Vec::new();
             for py_file in walk_py_files(mod_path, false) {
                 if let Ok(src) = fs::read_to_string(&py_file) {
+                    if !src.contains("_name") && !src.contains("_inherit") {
+                        continue;
+                    }
                     found.extend(extract_declared_model_names(&src));
                 }
             }
@@ -307,12 +310,7 @@ pub fn collect_model_schemas(
                 if !src.contains("_name") && !src.contains("_inherit") {
                     continue;
                 }
-                let mut parser = Parser::new();
-                let lang = tree_sitter_python::LANGUAGE.into();
-                if parser.set_language(&lang).is_err() {
-                    continue;
-                }
-                let Some(tree) = parser.parse(&src, None) else {
+                let Some(tree) = parse_python(&src) else {
                     continue;
                 };
                 let bytes = src.as_bytes();
@@ -474,12 +472,7 @@ pub fn collect_relational_fields_to_model(
                 {
                     continue;
                 }
-                let mut parser = Parser::new();
-                let lang = tree_sitter_python::LANGUAGE.into();
-                if parser.set_language(&lang).is_err() {
-                    continue;
-                }
-                let Some(tree) = parser.parse(&src, None) else {
+                let Some(tree) = parse_python(&src) else {
                     continue;
                 };
                 let bytes = src.as_bytes();
@@ -558,12 +551,7 @@ pub fn collect_cross_model_reactives(
                 {
                     continue;
                 }
-                let mut parser = Parser::new();
-                let lang = tree_sitter_python::LANGUAGE.into();
-                if parser.set_language(&lang).is_err() {
-                    continue;
-                }
-                let Some(tree) = parser.parse(&src, None) else {
+                let Some(tree) = parse_python(&src) else {
                     continue;
                 };
                 let rel = py_file
@@ -671,45 +659,21 @@ fn scan_module_models(
 }
 
 fn walk_py_files(mod_path: &Path, include_tests: bool) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let walker = WalkBuilder::new(mod_path)
-        .hidden(true)
-        .git_ignore(true)
-        .filter_entry(move |entry| {
-            if entry.depth() == 0 {
-                return true;
-            }
-            let name = entry.file_name().to_str().unwrap_or("");
-            if name == "__pycache__" || name == "static" || name == "migrations" {
-                return false;
-            }
-            if !include_tests && name == "tests" {
-                return false;
-            }
-            true
-        })
-        .build();
-
-    for entry in walker.flatten() {
-        let p = entry.path();
-        if p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("py") {
-            let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if fname != "__manifest__.py" && fname != "__init__.py" {
-                files.push(p.to_path_buf());
-            }
-        }
-    }
-    files.sort();
-    files
+    let skip_dirs: &[&str] = if include_tests {
+        &["__pycache__", "static", "migrations"]
+    } else {
+        &["__pycache__", "static", "migrations", "tests"]
+    };
+    walk_files_fast(
+        mod_path,
+        skip_dirs,
+        &["py"],
+        &["__manifest__.py", "__init__.py"],
+    )
 }
 
 fn extract_declared_model_names(src: &str) -> Vec<String> {
-    let mut parser = Parser::new();
-    let lang = tree_sitter_python::LANGUAGE.into();
-    if parser.set_language(&lang).is_err() {
-        return Vec::new();
-    }
-    let Some(tree) = parser.parse(src, None) else {
+    let Some(tree) = parse_python(src) else {
         return Vec::new();
     };
     let bytes = src.as_bytes();
@@ -732,12 +696,7 @@ fn parse_model_contributions(
     src: &str,
     target_model: &str,
 ) -> Vec<ModelContribution> {
-    let mut parser = Parser::new();
-    let lang = tree_sitter_python::LANGUAGE.into();
-    if parser.set_language(&lang).is_err() {
-        return Vec::new();
-    }
-    let Some(tree) = parser.parse(src, None) else {
+    let Some(tree) = parse_python(src) else {
         return Vec::new();
     };
     let bytes = src.as_bytes();

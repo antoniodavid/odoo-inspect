@@ -59,6 +59,10 @@ pub struct Cli {
     #[arg(long, value_enum, default_value = "json-compact", global = true)]
     pub format: OutputFormat,
 
+    /// Maximum worker threads (default: min(CPU cores, 4); overrides ODOO_INSPECT_JOBS / RAYON_NUM_THREADS)
+    #[arg(short = 'j', long, global = true)]
+    pub jobs: Option<usize>,
+
     #[command(subcommand)]
     pub command: Commands,
 }
@@ -254,7 +258,39 @@ pub enum Commands {
     InitOdools,
 }
 
+pub fn resolve_thread_count(cli_jobs: Option<usize>) -> usize {
+    if let Some(n) = cli_jobs.filter(|&n| n > 0) {
+        return n;
+    }
+    if let Some(n) = std::env::var("ODOO_INSPECT_JOBS")
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0)
+    {
+        return n;
+    }
+    if let Some(n) = std::env::var("RAYON_NUM_THREADS")
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0)
+    {
+        return n;
+    }
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(4)
+}
+
+fn configure_thread_pool(cli_jobs: Option<usize>) {
+    let threads = resolve_thread_count(cli_jobs);
+    let _ = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build_global();
+}
+
 pub fn run(cli: Cli) -> Result<i32, String> {
+    configure_thread_pool(cli.jobs);
     let ws = resolve_workspace(&WorkspaceOptions {
         root: cli.root,
         config: cli.config,

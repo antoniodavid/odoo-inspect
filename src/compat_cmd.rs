@@ -1,10 +1,10 @@
 use crate::graph::ModuleGraph;
-use ignore::WalkBuilder;
+use crate::py_parser::{parse_python, walk_files_fast};
 use roxmltree::Document;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CompatFinding {
@@ -137,43 +137,17 @@ fn parse_series(raw: &str) -> Result<(u32, u32), String> {
 }
 
 fn walk_files_with_ext(dir: &Path, exts: &[&str], skip_tests: bool) -> Vec<PathBuf> {
-    if !dir.is_dir() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let walker = WalkBuilder::new(dir)
-        .hidden(true)
-        .git_ignore(true)
-        .filter_entry(move |entry| {
-            if entry.depth() == 0 {
-                return true;
-            }
-            let name = entry.file_name().to_str().unwrap_or("");
-            if matches!(name, "__pycache__" | "lib" | "node_modules" | "migrations") {
-                return false;
-            }
-            if skip_tests && name == "tests" {
-                return false;
-            }
-            true
-        })
-        .build();
-    for entry in walker.flatten() {
-        let p = entry.path();
-        if !p.is_file() {
-            continue;
-        }
-        let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if fname.ends_with(".min.js") {
-            continue;
-        }
-        if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-            if exts.contains(&ext) {
-                out.push(p.to_path_buf());
-            }
-        }
-    }
-    out.sort();
+    let skip_dirs: &[&str] = if skip_tests {
+        &["__pycache__", "lib", "node_modules", "migrations", "tests"]
+    } else {
+        &["__pycache__", "lib", "node_modules", "migrations"]
+    };
+    let mut out = walk_files_fast(dir, skip_dirs, exts, &[]);
+    out.retain(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|fname| !fname.ends_with(".min.js"))
+    });
     out
 }
 
@@ -418,12 +392,7 @@ pub fn check_compat(
         if !src.contains("_sql_constraints") && !src.contains("groups_id") {
             continue;
         }
-        let mut parser = Parser::new();
-        let lang = tree_sitter_python::LANGUAGE.into();
-        if parser.set_language(&lang).is_err() {
-            continue;
-        }
-        let Some(tree) = parser.parse(&src, None) else {
+        let Some(tree) = parse_python(&src) else {
             continue;
         };
         let rel = py_file

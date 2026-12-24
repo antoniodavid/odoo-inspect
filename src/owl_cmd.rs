@@ -1,5 +1,5 @@
 use crate::graph::ModuleGraph;
-use ignore::WalkBuilder;
+use crate::py_parser::walk_files_fast;
 use rayon::prelude::*;
 use roxmltree::Document;
 use serde::Serialize;
@@ -119,35 +119,17 @@ fn line_at(text: &str, byte_idx: usize) -> usize {
 
 fn walk_static_files(mod_path: &Path) -> Vec<PathBuf> {
     let static_src = mod_path.join("static/src");
-    if !static_src.is_dir() {
-        return Vec::new();
-    }
-    let mut files = Vec::new();
-    let walker = WalkBuilder::new(&static_src)
-        .hidden(true)
-        .git_ignore(true)
-        .filter_entry(|entry| {
-            let name = entry.file_name().to_str().unwrap_or("");
-            name != "lib" && name != "node_modules"
-        })
-        .build();
-    for entry in walker.flatten() {
-        let p = entry.path();
-        if !p.is_file() {
-            continue;
-        }
-        let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if fname.ends_with(".min.js") {
-            continue;
-        }
-        if matches!(
-            p.extension().and_then(|e| e.to_str()),
-            Some("js" | "ts" | "mjs" | "xml")
-        ) {
-            files.push(p.to_path_buf());
-        }
-    }
-    files.sort();
+    let mut files = walk_files_fast(
+        &static_src,
+        &["lib", "node_modules"],
+        &["js", "ts", "mjs", "xml"],
+        &[],
+    );
+    files.retain(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|fname| !fname.ends_with(".min.js"))
+    });
     files
 }
 

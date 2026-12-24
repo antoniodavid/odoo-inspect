@@ -2,10 +2,14 @@ use crate::compat_cmd::{
     check_compat, render_compat_text, to_view as compat_to_view, CompatReport, CompatReportView,
 };
 use crate::graph::ModuleGraph;
-use crate::verify_views_cmd::{render_verify_views_text, verify_views, VerifyViewsReport};
-use crate::xml_index::{render_verify_refs_text, verify_refs, VerifyRefsReport};
+use crate::model_cmd::collect_model_schemas;
+use crate::verify_views_cmd::{
+    render_verify_views_text, verify_views_with_schemas, VerifyViewsReport,
+};
+use crate::xml_index::{render_verify_refs_text, verify_refs_with_models, VerifyRefsReport};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct VerifyReport {
@@ -42,8 +46,25 @@ pub fn run_verify(
     module_name: &str,
     compat_target: Option<&str>,
 ) -> Result<VerifyReport, String> {
-    let refs = verify_refs(graph, module_name)?;
-    let views = verify_views(graph, module_name)?;
+    if !graph.modules.contains_key(module_name) {
+        return Err(format!(
+            "module '{module_name}' not found in resolved addons_path"
+        ));
+    }
+    let deps_closure: Vec<String> = graph
+        .transitive_depends_set(module_name)
+        .into_iter()
+        .collect();
+    let schemas = collect_model_schemas(graph, &deps_closure);
+    let mut known_models: BTreeSet<String> = BTreeSet::new();
+    for (model_name, schema) in &schemas {
+        known_models.insert(model_name.clone());
+        for inh in &schema.inherits {
+            known_models.insert(inh.clone());
+        }
+    }
+    let refs = verify_refs_with_models(graph, module_name, Some(&known_models))?;
+    let views = verify_views_with_schemas(graph, module_name, Some(&schemas))?;
     let compat = match compat_target {
         Some(target) => Some(check_compat(graph, module_name, target)?),
         None => None,

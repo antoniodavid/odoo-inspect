@@ -1,10 +1,11 @@
-use serde::Serialize;
+use crate::py_parser::parse_python;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum AutoInstall {
     Bool(bool),
@@ -17,14 +18,14 @@ impl Default for AutoInstall {
     }
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AssetSpec {
     pub directive: String,
     pub target: Option<String>,
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Manifest {
     pub name: Option<String>,
     pub version: Option<String>,
@@ -54,15 +55,7 @@ pub fn parse_manifest(path: &Path) -> Result<Manifest, String> {
 }
 
 pub fn parse_manifest_str(source: &str) -> Result<Manifest, String> {
-    let mut parser = Parser::new();
-    let lang = tree_sitter_python::LANGUAGE.into();
-    parser
-        .set_language(&lang)
-        .map_err(|e| format!("failed to load python grammar: {e}"))?;
-
-    let tree = parser
-        .parse(source, None)
-        .ok_or_else(|| "failed to parse manifest".to_string())?;
+    let tree = parse_python(source).ok_or_else(|| "failed to parse manifest".to_string())?;
     let bytes = source.as_bytes();
     let root = tree.root_node();
 

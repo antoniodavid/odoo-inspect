@@ -12,7 +12,6 @@ categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-ignore = "0.4"
 rayon = "1"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }

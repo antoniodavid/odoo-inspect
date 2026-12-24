@@ -1,11 +1,11 @@
 use crate::graph::ModuleGraph;
-use ignore::WalkBuilder;
+use crate::py_parser::{parse_python, walk_files_fast};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RouteInfo {
@@ -63,29 +63,12 @@ pub struct RoutesQuery<'a> {
 }
 
 fn walk_controller_py_files(mod_path: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let walker = WalkBuilder::new(mod_path)
-        .hidden(true)
-        .git_ignore(true)
-        .filter_entry(|entry| {
-            if entry.depth() == 0 {
-                return true;
-            }
-            let name = entry.file_name().to_str().unwrap_or("");
-            !matches!(name, "__pycache__" | "static" | "migrations" | "tests")
-        })
-        .build();
-    for entry in walker.flatten() {
-        let p = entry.path();
-        if p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("py") {
-            let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if fname != "__manifest__.py" && fname != "__init__.py" {
-                files.push(p.to_path_buf());
-            }
-        }
-    }
-    files.sort();
-    files
+    walk_files_fast(
+        mod_path,
+        &["__pycache__", "static", "migrations", "tests"],
+        &["py"],
+        &["__manifest__.py", "__init__.py"],
+    )
 }
 
 fn extract_str(node: Node<'_>, src: &[u8]) -> Option<String> {
@@ -149,12 +132,7 @@ fn scan_module_routes(graph: &ModuleGraph, mod_name: &str) -> Vec<RouteInfo> {
         if !src.contains("route") {
             continue;
         }
-        let mut parser = Parser::new();
-        let lang = tree_sitter_python::LANGUAGE.into();
-        if parser.set_language(&lang).is_err() {
-            continue;
-        }
-        let Some(tree) = parser.parse(&src, None) else {
+        let Some(tree) = parse_python(&src) else {
             continue;
         };
         let rel = py_file
